@@ -1,0 +1,55 @@
+name: duet
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: duet
+      POSTGRES_USER: duet
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-duet-local}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duet -d duet"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  api:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/duet
+      DB_PASSWORD: ${DB_PASSWORD:-duet-local}
+      MEDIA_ROOT: /data/media
+      DEMO_PAYMENTS: ${DEMO_PAYMENTS:-true}
+      ORDER_HOLD_SECONDS: ${ORDER_HOLD_SECONDS:-900}
+      ORDER_EXPIRY_SCAN_MS: ${ORDER_EXPIRY_SCAN_MS:-30000}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CALLBACK: ${GOOGLE_CALLBACK:-http://localhost:8080/login/oauth2/code/google}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      FACEBOOK_CLIENT_ID: ${FACEBOOK_CLIENT_ID:-}
+      FACEBOOK_CLIENT_SECRET: ${FACEBOOK_CLIENT_SECRET:-}
+      FACEBOOK_CALLBACK: ${FACEBOOK_CALLBACK:-http://localhost:8080/login/oauth2/code/facebook}
+      ZALO_APP_ID: ${ZALO_APP_ID:-}
+      ZALO_APP_SECRET: ${ZALO_APP_SECRET:-}
+      ZALO_CALLBACK: ${ZALO_CALLBACK:-}
+    volumes:
+      - media_data:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+  stream:
+    image: bluenviron/mediamtx:1.15.5
+    environment:
+      MTX_HLSVARIANT: mpegts
+    ports:
+      - "127.0.0.1:1935:1935"
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
+      - stream
+volumes:
+  postgres_data:
+  media_data:

@@ -1,0 +1,55 @@
+spring:
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+  mvc:
+    problemdetails:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/duet}
+    username: ${DB_USER:duet}
+    password: ${DB_PASSWORD:duet-local}
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 60MB
+server:
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      timeout: 30m
+      cookie:
+        http-only: true
+        same-site: lax
+app:
+  media-root: ${MEDIA_ROOT:./media}
+  demo-payments: ${DEMO_PAYMENTS:false}
+  order-hold-seconds: ${ORDER_HOLD_SECONDS:900}
+  order-expiry-scan-ms: ${ORDER_EXPIRY_SCAN_MS:30000}
+---
+spring:
+  config:
+    activate:
+      on-profile: google
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope: openid,profile,email
+            redirect-uri: ${GOOGLE_CALLBACK:http://localhost:8080/login/oauth2/code/google}
+---
+spring:
+  config:
+    activate:
+      on-profile: facebook
+  security:
+    oauth2:
+      client:
+        registration:
+          facebook:
+            client-id: ${FACEBOOK_CLIENT_ID}
+            client-secret: ${FACEBOOK_CLIENT_SECRET}
+            scope: public_profile
+            redirect-uri: ${FACEBOOK_CALLBACK:http://localhost:8080/login/oauth2/code/facebook}
