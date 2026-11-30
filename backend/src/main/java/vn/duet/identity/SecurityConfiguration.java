@@ -25,7 +25,8 @@ class SecurityConfiguration {
         http.logout(logout -> logout.logoutSuccessHandler(
             (request, response, authentication) -> response.setStatus(204)));
         if (clients.getIfAvailable() != null) {
-            http.oauth2Login(oauth -> oauth.successHandler((request, response, authentication) -> {
+            http.oauth2Login(oauth -> oauth.failureHandler((request, response, exception) -> response.sendRedirect("/?auth_error=oauth"))
+              .successHandler((request, response, authentication) -> {
                 var token = (OAuth2AuthenticationToken) authentication;
                 var provider = token.getAuthorizedClientRegistrationId();
                 var user = (OAuth2User) authentication.getPrincipal();

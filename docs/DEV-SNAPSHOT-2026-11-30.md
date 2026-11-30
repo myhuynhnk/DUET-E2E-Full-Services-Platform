@@ -2,6 +2,12 @@
 
 Snapshot đang phát triển, chưa QA pass và chưa đủ điều kiện release. AUDIO-01 là P0: QA đã xác nhận nút đổi trạng thái, media phát và unmute nhưng chưa nghe được âm thanh đầu ra; trình duyệt tích hợp Electron tại local không báo hỗ trợ AAC (`canPlayType` cho `mp4a.40.2` rỗng), phép đo đầu ra Web Audio tại môi trường đó bằng 0. Cần kiểm tra codec, giải pháp tương thích và xác nhận nghe trên thiết bị thật. Video thử Sintel CC BY 3.0 được nêu trong SAMPLE-DATA.md. Video Pexels mẫu cũ không có audio track.
 
+**Cập nhật dev AUDIO-01:** ffmpeg xác nhận nguồn Sintel là H.264 + AAC-LC stereo; tạo bản H.264 + MP3 và upload qua API, post `ae7c343a-973c-43ba-adfc-52ffd42d643d`. Trên Electron 43/Chromium 150, tại khoảng giây 20 sau unmute, AudioContext đang chạy, volume 1, `muted=false`, Web Audio analyser đo peak 0,1228; khi giả lập viewport 390×844, nút chuyển mute true rồi false. Đây là kiểm tra tín hiệu trong browser, không phải xác nhận nghe bằng loa hoặc trên thiết bị mobile. Nguồn mới dùng MP3, nhưng video người dùng upload AAC vẫn chưa có pipeline chuyển mã và có thể im lặng trên Electron; Safari/mobile và khả năng phát MP3 trong MP4 chưa được kiểm tra. QA cần xác nhận nghe và kiểm tra bản build theo SHA; AUDIO-01 chưa nghiệm thu.
+
+Boss xác nhận đã nghe được bản thử; QA cần hồi quy độc lập. Đã xóa sáu bài `Smoke video` do script tạo và sáu tệp media tương ứng sau khi kiểm tra không còn tham chiếu; giữ các bài QA Audio và QA Xe Đạp. Không xóa đơn, tài khoản, volume hoặc dữ liệu khác. Smoke test chạy lại có thể tạo dữ liệu mới.
+
+OAuth: frontend hiển thị lỗi chung khi callback Google/Facebook thất bại hoặc callback Zalo lỗi; trường hợp Zalo chưa cấu hình trả redirect về thông báo. Build Compose và smoke test đạt sau thay đổi. `/api/auth/config` báo ba provider chưa cấu hình tại local; callback thực tế và cấu hình hợp lệ chưa thể kiểm thử khi thiếu app credentials. Hướng dẫn và giới hạn tại OAUTH-LOCAL.md. Catalog mẫu đa dạng, giỏ theo tài khoản/server, social và quản lý shop tiếp tục là việc chưa hoàn thành.
+
 ## Thay đổi và hợp đồng
 
 - Huy hiệu giỏ là tổng số lượng; giỏ và giá tham chiếu lưu localStorage, không đồng bộ server hoặc cách ly theo tài khoản. Checkout kiểm tra lại catalog, số lượng và giá, gửi `expectedPrice` tùy chọn trong từng dòng tới `POST /api/orders`. Server khóa tồn, so giá khi có và trả 409 nếu thay đổi. Các client cũ không gửi giá vẫn được chấp nhận. Mã request giữ trong sessionStorage để gửi lại sau lỗi mạng; chưa kiểm thử hết kịch bản đa tab và đăng nhập đổi tài khoản.
