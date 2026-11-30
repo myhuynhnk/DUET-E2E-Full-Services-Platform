@@ -146,9 +146,10 @@ function App() {
   }
 
   const protectedSection = section === 'Đăng bài' || section === 'Đơn hàng'
+  const cartQuantity = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
   if (!identityReady) return <main className="page-main">Đang tải tài khoản và giỏ hàng…</main>
   return <>
-    <header className="topbar"><button className="brand" onClick={() => go('Video')}>DUET<span>●</span></button><span className="tagline">Mỗi Kiot là một showroom · Duet kết nối</span><div className="top-actions"><button onClick={() => go('Live')}>◉ LIVE</button><button onClick={() => go('Giỏ hàng')} aria-label="Giỏ hàng"><Icon name="cart"/> {Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)}</button>
+    <header className="topbar"><button className="brand" onClick={() => go('Video')}>DUET<span>●</span></button><span className="tagline">Mỗi Kiot là một showroom · Duet kết nối</span><div className="top-actions"><button onClick={() => go('Live')}>◉ LIVE</button><button onClick={() => go('Giỏ hàng')} aria-label={`Giỏ hàng${cartQuantity ? `, ${cartQuantity} đơn vị` : ''}`}><Icon name="cart"/> {cartQuantity}</button>
     {account ? <div className="actions"><span>{account.displayName}</span>
       <button disabled={busy} onClick={() => void run(async () => {
         setIdentityReady(false)
@@ -161,7 +162,7 @@ function App() {
       })}>Đăng xuất</button></div>
       : <button onClick={() => go('Đăng bài')}>Đăng nhập</button>}</div>
     </header>
-    <nav className="side-nav" aria-label="Điều hướng chính">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={item === 'Đăng bài' ? 'create-icon' : ''}>{item === 'Giỏ hàng' ? <Icon name="cart"/> : ['⌂', '◉', '▦', '＋', '', '☷'][i]}</span><small>{['Trang chủ', 'Live', 'Kiot', 'Tạo', 'Giỏ hàng', 'Đơn hàng'][i]}</small></button>)}<button onClick={() => go('Đăng bài')}><span>♙</span><small>{account ? 'Tài khoản' : 'Tôi'}</small></button></nav>
+    <nav className="side-nav" aria-label="Điều hướng chính">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={`${item === 'Đăng bài' ? 'create-icon ' : ''}${item === 'Giỏ hàng' ? 'cart-nav-icon' : ''}`}>{item === 'Giỏ hàng' ? <><Icon name="cart"/>{cartQuantity > 0 && <b className="cart-badge" aria-label={`${cartQuantity} đơn vị trong giỏ`}>{cartQuantity}</b>}</> : ['⌂', '◉', '▦', '＋', '', '☷'][i]}</span><small>{['Trang chủ', 'Live', 'Kiot', 'Tạo', 'Giỏ hàng', 'Đơn hàng'][i]}</small></button>)}<button onClick={() => go('Đăng bài')}><span>♙</span><small>{account ? 'Tài khoản' : 'Tôi'}</small></button></nav>
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chợ' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
       {protectedSection && !account && config && <AuthForm config={config} signedIn={user => void run(async () => {
         await signedIn(user)
