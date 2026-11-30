@@ -80,6 +80,10 @@ class OrderService {
             total += product.price() * quantity;
         }
         db.sql("UPDATE orders SET total=? WHERE id=?").params(total,id).update();
+        for (var line : quantities.entrySet()) {
+            db.sql("DELETE FROM cart_items WHERE account_id=? AND product_id=? AND quantity=?")
+                .params(buyer,line.getKey(),line.getValue()).update();
+        }
         return find(buyer,id);
     }
 

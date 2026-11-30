@@ -20,12 +20,23 @@ import vn.duet.identity.AccountSession;
 @RequestMapping("/api")
 class CommerceController {
     record Kiosk(@NotBlank @Size(max=80) String name) {}
+    record CartItem(@NotNull UUID productId, @Min(0) @Max(99) int quantity, boolean acceptCurrentPrice) {}
     private final CatalogService catalog;
     private final OrderService orders;
+    private final CartService cart;
 
-    CommerceController(CatalogService catalog, OrderService orders) {
+    CommerceController(CatalogService catalog, OrderService orders, CartService cart) {
         this.catalog = catalog;
         this.orders = orders;
+        this.cart = cart;
+    }
+
+    @GetMapping("/cart")
+    List<CartService.Item> cart(HttpServletRequest request) { return cart.list(AccountSession.require(request)); }
+
+    @PostMapping("/cart/item")
+    List<CartService.Item> cartItem(@Valid @RequestBody CartItem item, HttpServletRequest request) {
+        return cart.set(AccountSession.require(request), item.productId(), item.quantity(), item.acceptCurrentPrice());
     }
 
     @GetMapping("/products")

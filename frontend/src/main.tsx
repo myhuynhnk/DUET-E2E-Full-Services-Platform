@@ -9,6 +9,11 @@ const Live = lazy(() => import('./Live').then(module => ({ default: module.Live 
 
 const navigation = ['Video', 'Live', 'Chợ', 'Đăng bài', 'Giỏ hàng', 'Đơn hàng'] as const
 type Section = typeof navigation[number]
+type CartItem = { productId: string; quantity: number; unitPrice: number }
+function guestCart(): Record<string, number> {
+  try { const saved = JSON.parse(localStorage.getItem('duet-guest-cart') || '{}'); return Object.fromEntries(Object.entries(saved).filter(([id, n]) => /^[0-9a-f-]{36}$/.test(id) && Number.isInteger(n) && Number(n) > 0 && Number(n) <= 99).map(([id,n]) => [id, Number(n)])) } catch { return {} }
+}
+function guestPrices(): Record<string, number> { try { return JSON.parse(localStorage.getItem('duet-guest-prices') || '{}') } catch { return {} } }
 
 function FeedVideo({ src }: { src: string }) {
   const ref = useRef<HTMLVideoElement>(null)
@@ -33,16 +38,13 @@ function App() {
   const [section, go] = useState<Section>(() => new URLSearchParams(location.search).has('auth_error') ? 'Đăng bài' : 'Video')
   const [config, setConfig] = useState<Config>()
   const [account, setAccount] = useState<Account>()
+  const [identityReady, setIdentityReady] = useState(false)
   const [feed, setFeed] = useState<Feed>({ items: [], hasMore: false })
   const [catalog, setCatalog] = useState<Product[]>([])
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Product[] | null>(null)
-  const [cart, setCart] = useState<Record<string, number>>(() => {
-    try { const saved = JSON.parse(localStorage.getItem('duet-cart') || '{}'); return Object.fromEntries(Object.entries(saved).filter(([id, n]) => /^[0-9a-f-]{36}$/.test(id) && Number.isInteger(n) && Number(n) > 0 && Number(n) <= 99).map(([id,n]) => [id, Number(n)])) } catch { return {} }
-  })
-  const [cartPrices, setCartPrices] = useState<Record<string, number>>(() => {
-    try { return JSON.parse(localStorage.getItem('duet-cart-prices') || '{}') } catch { return {} }
-  })
+  const [cart, setCart] = useState<Record<string, number>>({})
+  const [cartPrices, setCartPrices] = useState<Record<string, number>>({})
   const [orders, setOrders] = useState<Order[]>([])
   const [detail, setDetail] = useState<OrderDetail>()
   const [method, setMethod] = useState<Method>(() => sessionStorage.getItem('duet-checkout-method') === 'MOMO' ? 'MOMO' : 'QR')
@@ -50,7 +52,17 @@ function App() {
   const [busy, setBusy] = useState(false)
   const requestId = useRef<string>(sessionStorage.getItem('duet-checkout-id') || crypto.randomUUID())
 
-  useEffect(() => { localStorage.setItem('duet-cart', JSON.stringify(cart)); localStorage.setItem('duet-cart-prices', JSON.stringify(cartPrices)) }, [cart, cartPrices])
+  useEffect(() => { if (identityReady && !account) { localStorage.setItem('duet-guest-cart', JSON.stringify(cart)); localStorage.setItem('duet-guest-prices', JSON.stringify(cartPrices)) } }, [cart, cartPrices, account, identityReady])
+  function applyServerCart(items: CartItem[]) {
+    setCart(Object.fromEntries(items.map(item => [item.productId,item.quantity])))
+    setCartPrices(Object.fromEntries(items.map(item => [item.productId,item.unitPrice])))
+  }
+  async function signedIn(user: Account) {
+    setIdentityReady(false)
+    setAccount(user); setCart({}); setCartPrices({})
+    try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); setMessage('Giỏ khách được giữ riêng trên trình duyệt và không tự gộp vào tài khoản.') }
+    finally { setIdentityReady(true) }
+  }
 
   async function refresh() {
     const [nextFeed, nextCatalog] = await Promise.all([api<Feed>('/api/posts'), api<Product[]>('/api/products')])
@@ -71,26 +83,29 @@ function App() {
     const authError = new URLSearchParams(location.search).has('auth_error')
     if (authError) history.replaceState(null, '', location.pathname)
     void run(async () => {
+      try {
       setConfig(await api<Config>('/api/auth/config'))
       await Promise.all([
         refresh(),
-        api<Account>('/api/auth/me').then(setAccount).catch(error => {
+        api<Account>('/api/auth/me').then(async user => { const items = await api<CartItem[]>('/api/cart'); setAccount(user); applyServerCart(items) }).catch(error => {
           if (!(error instanceof ApiError && error.status === 401)) throw error
-        }),
+          setCart(guestCart()); setCartPrices(guestPrices())
+        }).finally(() => setIdentityReady(true)),
       ])
       if (authError) setMessage('Đăng nhập qua nhà cung cấp không thành công hoặc đã bị hủy. Vui lòng thử lại.')
+      } finally { setIdentityReady(true) }
     })
   }, [])
 
-  function changeCart(product: Product, quantity: number) {
+  async function changeCart(product: Product, quantity: number) {
     const next = { ...cart }
     if (quantity <= 0) delete next[product.id]
     else next[product.id] = Math.min(quantity, product.stock, 99)
     requestId.current = crypto.randomUUID()
     sessionStorage.setItem('duet-checkout-id', requestId.current)
     sessionStorage.removeItem('duet-checkout-attempted')
-    setCart(next)
-    setCartPrices(previous => { const prices = { ...previous }; if (quantity <= 0) delete prices[product.id]; else if (!cart[product.id]) prices[product.id] = product.price; return prices })
+    if (account) applyServerCart(await api<CartItem[]>('/api/cart/item', { productId: product.id, quantity: Math.max(0, next[product.id] || 0), acceptCurrentPrice: false }, config))
+    else { setCart(next); setCartPrices(previous => { const prices = { ...previous }; if (quantity <= 0) delete prices[product.id]; else if (!cart[product.id]) prices[product.id] = product.price; return prices }) }
   }
 
   async function enter(next: Section) {
@@ -105,6 +120,7 @@ function App() {
       setCatalog(current)
       const changes = Object.entries(cart).filter(([id, quantity]) => { const p = current.find(item => item.id === id); return !p || p.stock < quantity || cartPrices[id] !== p.price })
       if (changes.length) {
+        if (account) for (const [id, quantity] of changes) { const p = current.find(item => item.id === id); if (p && p.stock >= quantity) await api('/api/cart/item', { productId:id, quantity, acceptCurrentPrice:true }, config) }
         setCartPrices(previous => { const prices = { ...previous }; for (const [id] of changes) { const p = current.find(item => item.id === id); if (p) prices[id] = p.price } return prices })
         throw new Error('Giá hoặc tồn kho đã thay đổi. Vui lòng kiểm tra và điều chỉnh giỏ hàng trước khi đặt lại.')
       }
@@ -130,31 +146,37 @@ function App() {
   }
 
   const protectedSection = section === 'Đăng bài' || section === 'Đơn hàng'
+  if (!identityReady) return <main className="page-main">Đang tải tài khoản và giỏ hàng…</main>
   return <>
     <header className="topbar"><button className="brand" onClick={() => go('Video')}>DUET<span>●</span></button><span className="tagline">Mỗi Kiot là một showroom · Duet kết nối</span><div className="top-actions"><button onClick={() => go('Live')}>◉ LIVE</button><button onClick={() => go('Giỏ hàng')} aria-label="Giỏ hàng"><Icon name="cart"/> {Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)}</button>
     {account ? <div className="actions"><span>{account.displayName}</span>
       <button disabled={busy} onClick={() => void run(async () => {
+        setIdentityReady(false)
+        try {
         await api('/logout', {}, config)
-        setAccount(undefined); setOrders([]); setDetail(undefined); go('Video')
+        setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); go('Video')
+        sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         setConfig(await api<Config>('/api/auth/config'))
+        } finally { setIdentityReady(true) }
       })}>Đăng xuất</button></div>
       : <button onClick={() => go('Đăng bài')}>Đăng nhập</button>}</div>
     </header>
     <nav className="side-nav" aria-label="Điều hướng chính">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={item === 'Đăng bài' ? 'create-icon' : ''}>{item === 'Giỏ hàng' ? <Icon name="cart"/> : ['⌂', '◉', '▦', '＋', '', '☷'][i]}</span><small>{['Trang chủ', 'Live', 'Kiot', 'Tạo', 'Giỏ hàng', 'Đơn hàng'][i]}</small></button>)}<button onClick={() => go('Đăng bài')}><span>♙</span><small>{account ? 'Tài khoản' : 'Tôi'}</small></button></nav>
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chợ' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
-      {protectedSection && !account && config && <AuthForm config={config} signedIn={user => {
-        setAccount(user)
-        if (section === 'Đơn hàng') void run(async () => setOrders(await api<Order[]>('/api/orders')))
-      }} />}
+      {protectedSection && !account && config && <AuthForm config={config} signedIn={user => void run(async () => {
+        await signedIn(user)
+        sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
+        if (section === 'Đơn hàng') setOrders(await api<Order[]>('/api/orders'))
+      })} />}
       {section === 'Video' && <>
         <div className="feed-top"><button onClick={() => go('Live')}>◉ LIVE</button><div><button disabled title="Chưa hỗ trợ">Đang theo dõi</button><button className="selected">Đề xuất</button></div><button onClick={() => go('Chợ')}>⌕</button></div><div className="feed">{feed.items.map(post => {
           const product = catalog.find(p => p.id === post.productId)
           return <article className="feed-card" key={post.id}>
             <FeedVideo src={'/media/' + post.videoKey} />
             <div className="video-caption"><strong>@{post.author}</strong><p>{post.caption}</p><span>♫ Âm thanh gốc · {post.author}</span>
-            {product && <button disabled={!product.stock} onClick={() => {
-              changeCart(product, (cart[product.id] || 0) + 1); go('Giỏ hàng')
-            }}>🛍 {product.name} · {vnd(product.price)}</button>}</div><div className="video-actions"><div className="avatar">{post.author.charAt(0)}</div><button disabled title="Chưa hỗ trợ"><Icon name="heart"/><small>Thích</small></button><button disabled title="Chưa hỗ trợ"><Icon name="comment"/><small>Bình luận</small></button><button disabled title="Chưa hỗ trợ"><Icon name="bookmark"/><small>Lưu</small></button><button onClick={() => void run(async () => { await navigator.clipboard.writeText(location.href); setMessage('Đã sao chép liên kết trang.') })}><Icon name="share"/><small>Chia sẻ</small></button></div>
+            {product && <button disabled={!product.stock || busy} onClick={() => void run(async () => {
+              await changeCart(product, (cart[product.id] || 0) + 1); go('Giỏ hàng')
+            })}>🛍 {product.name} · {vnd(product.price)}</button>}</div><div className="video-actions"><div className="avatar">{post.author.charAt(0)}</div><button disabled title="Chưa hỗ trợ"><Icon name="heart"/><small>Thích</small></button><button disabled title="Chưa hỗ trợ"><Icon name="comment"/><small>Bình luận</small></button><button disabled title="Chưa hỗ trợ"><Icon name="bookmark"/><small>Lưu</small></button><button onClick={() => void run(async () => { await navigator.clipboard.writeText(location.href); setMessage('Đã sao chép liên kết trang.') })}><Icon name="share"/><small>Chia sẻ</small></button></div>
           </article>
         })}</div>
         {feed.hasMore && <button disabled={busy} onClick={() => void run(async () => {
@@ -175,19 +197,19 @@ function App() {
       <div className="market-summary">{new Set(catalog.map(p => p.kioskName)).size} Kiot · {catalog.length} sản phẩm <button onClick={() => go('Đăng bài')}>Tạo Kiot →</button></div><h2>Tất cả sản phẩm</h2><div className="grid">{(results ?? catalog).map(p => <article className="product-card" key={p.id}>
         {p.imageKey ? <img className="product-image" src={'/media/' + p.imageKey} alt={p.name} /> : <div className="product-placeholder">▧</div>}
         <div className="product-info"><h2>{p.name}</h2><strong>{vnd(p.price)}</strong><p>{p.kioskName}</p>{p.description && <details><summary>Chi tiết sản phẩm</summary><p>{p.description}</p></details>}
-        <button disabled={!p.stock || (cart[p.id] || 0) >= Math.min(99, p.stock)}
-          onClick={() => changeCart(p, (cart[p.id] || 0) + 1)}>＋ Thêm vào giỏ</button></div>
+        <button disabled={busy || !p.stock || (cart[p.id] || 0) >= Math.min(99, p.stock)}
+          onClick={() => void run(async () => changeCart(p, (cart[p.id] || 0) + 1))}>＋ Thêm vào giỏ</button></div>
       </article>)}</div>{(results ?? catalog).length === 0 && <p>Không tìm thấy sản phẩm phù hợp.</p>}</>}
       {section === 'Đăng bài' && account && config && <CreatorForms config={config} onChange={refresh}
         products={catalog.filter(p => p.ownerId === account.id)} />}
       {section === 'Giỏ hàng' && <section className="panel">
         {Object.keys(cart).length === 0 && <p>Giỏ đang trống.</p>}
-        {Object.entries(cart).filter(([id]) => !catalog.some(p => p.id === id)).map(([id]) => <div className="order-row" key={id}>Sản phẩm không còn trong danh mục <button onClick={() => { setCart(previous => { const next = { ...previous }; delete next[id]; return next }); setCartPrices(previous => { const next = { ...previous }; delete next[id]; return next }); requestId.current = crypto.randomUUID(); sessionStorage.setItem('duet-checkout-id', requestId.current) }}>Xóa</button></div>)}
+        {Object.entries(cart).filter(([id]) => !catalog.some(p => p.id === id)).map(([id]) => <div className="order-row" key={id}>Sản phẩm không còn trong danh mục <button disabled={busy} onClick={() => void run(async () => { if (account) applyServerCart(await api<CartItem[]>('/api/cart/item', {productId:id,quantity:0,acceptCurrentPrice:false},config)); else { setCart(previous => { const next = { ...previous }; delete next[id]; return next }); setCartPrices(previous => { const next = { ...previous }; delete next[id]; return next }) } requestId.current = crypto.randomUUID(); sessionStorage.setItem('duet-checkout-id', requestId.current); sessionStorage.removeItem('duet-checkout-attempted') })}>Xóa</button></div>)}
         {catalog.filter(p => cart[p.id]).map(p => <div className="order-row" key={p.id}>
           <span>{p.name} · {vnd(p.price)} {cart[p.id] > p.stock && `(chỉ còn ${p.stock})`}</span>
-          <button disabled={busy} onClick={() => changeCart(p, cart[p.id] - 1)} aria-label={'Giảm ' + p.name}>−</button>
+          <button disabled={busy} onClick={() => void run(async () => changeCart(p, cart[p.id] - 1))} aria-label={'Giảm ' + p.name}>−</button>
           <strong>{cart[p.id]}</strong>
-          <button disabled={busy || cart[p.id] >= Math.min(99, p.stock)} onClick={() => changeCart(p, cart[p.id] + 1)}
+          <button disabled={busy || cart[p.id] >= Math.min(99, p.stock)} onClick={() => void run(async () => changeCart(p, cart[p.id] + 1))}
             aria-label={'Tăng ' + p.name}>+</button>
         </div>)}
         <p>Tạm tính: {vnd(catalog.reduce((sum, p) => sum + p.price * (cart[p.id] || 0), 0))}</p>
