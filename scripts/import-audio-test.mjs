@@ -14,6 +14,6 @@ async function call(path, data) {
 }
 await call('/api/auth/config')
 await call('/api/auth/register',{name:'QA Audio',email:`audio-${randomUUID()}@example.test`,password:'test-password'})
-const file = await readFile(new URL('../backend/src/main/resources/sintel-trailer.mp4',import.meta.url))
+const file = await readFile(process.argv[3] || new URL('../backend/src/main/resources/sintel-trailer.mp4',import.meta.url))
 const post = new FormData(); post.set('caption','Kiểm thử audio: Sintel trailer © Blender Foundation | durian.blender.org · CC BY 3.0'); post.set('video',new Blob([file],{type:'video/mp4'}),'audio-test.mp4')
 console.log('Audio test post:', (await call('/api/posts',post)).id)

@@ -29,6 +29,11 @@ class ZaloController {
         this.identities = identities;
     }
 
+    @ExceptionHandler(ResponseStatusException.class)
+    ResponseEntity<Void> authenticationError(ResponseStatusException exception) {
+        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create("/?auth_error=zalo")).build();
+    }
+
     @GetMapping("/start")
     ResponseEntity<Void> start(HttpServletRequest request) throws NoSuchAlgorithmException {
         requireEnabled();

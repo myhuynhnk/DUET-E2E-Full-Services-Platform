@@ -25,12 +25,12 @@ function FeedVideo({ src }: { src: string }) {
     return () => observer.disconnect()
   }, [])
   return <><video ref={ref} src={src} controls playsInline muted={muted} preload="metadata" loop onVolumeChange={event => setMuted(event.currentTarget.muted)} onPlay={() => setPlayError(false)} />
-    <button className="sound-toggle" aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick={() => { const video = ref.current; if (!video) return; video.muted = !video.muted; setMuted(video.muted); if (video.paused) void video.play().catch(() => setPlayError(true)) }}>{muted ? '🔇 Bật tiếng' : '🔊 Tắt tiếng'}</button>
+    <button className="sound-toggle" aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick={() => { const video = ref.current; if (!video) return; video.muted = !video.muted; if (!video.muted && video.volume === 0) video.volume = 1; setMuted(video.muted); if (video.paused) void video.play().catch(() => setPlayError(true)) }}>{muted ? '🔇 Bật tiếng' : '🔊 Tắt tiếng'}</button>
     {playError && <button className="play-retry" onClick={() => { void ref.current?.play().catch(() => setPlayError(true)) }}>▶ Phát video</button>}</>
 }
 
 function App() {
-  const [section, go] = useState<Section>('Video')
+  const [section, go] = useState<Section>(() => new URLSearchParams(location.search).has('auth_error') ? 'Đăng bài' : 'Video')
   const [config, setConfig] = useState<Config>()
   const [account, setAccount] = useState<Account>()
   const [feed, setFeed] = useState<Feed>({ items: [], hasMore: false })
@@ -46,7 +46,7 @@ function App() {
   const [orders, setOrders] = useState<Order[]>([])
   const [detail, setDetail] = useState<OrderDetail>()
   const [method, setMethod] = useState<Method>(() => sessionStorage.getItem('duet-checkout-method') === 'MOMO' ? 'MOMO' : 'QR')
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState(() => new URLSearchParams(location.search).has('auth_error') ? 'Đăng nhập qua nhà cung cấp không thành công hoặc đã bị hủy. Vui lòng thử lại.' : '')
   const [busy, setBusy] = useState(false)
   const requestId = useRef<string>(sessionStorage.getItem('duet-checkout-id') || crypto.randomUUID())
 
@@ -68,6 +68,8 @@ function App() {
   }
 
   useEffect(() => {
+    const authError = new URLSearchParams(location.search).has('auth_error')
+    if (authError) history.replaceState(null, '', location.pathname)
     void run(async () => {
       setConfig(await api<Config>('/api/auth/config'))
       await Promise.all([
@@ -76,6 +78,7 @@ function App() {
           if (!(error instanceof ApiError && error.status === 401)) throw error
         }),
       ])
+      if (authError) setMessage('Đăng nhập qua nhà cung cấp không thành công hoặc đã bị hủy. Vui lòng thử lại.')
     })
   }, [])
 
