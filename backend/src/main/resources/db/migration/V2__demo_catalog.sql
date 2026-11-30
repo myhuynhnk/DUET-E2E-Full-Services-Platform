@@ -1,0 +1,8 @@
+INSERT INTO accounts (id,display_name) VALUES ('00000000-0000-0000-0000-000000000001','Tiệm Duet');
+INSERT INTO kiosks (id,owner_id,name) VALUES
+('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000001','Tiệm Duet');
+INSERT INTO products (id,kiosk_id,name,price,stock) VALUES
+('00000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002','Cà phê rang mộc',85000,30);
+INSERT INTO posts (id,author_id,caption,video_key,product_id) VALUES
+('00000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001',
+'Video mẫu để thử phát và mở sản phẩm từ feed','demo.mp4','00000000-0000-0000-0000-000000000003');
