@@ -13,7 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class FeedService {
-    record Post(UUID id, String caption, String author, String videoKey, UUID productId, OffsetDateTime createdAt) {}
+    record Post(UUID id, String caption, String author, String videoKey, UUID productId, OffsetDateTime createdAt,
+                long likeCount, long commentCount) {}
     record Page(List<Post> items, boolean hasMore) {}
     private final JdbcClient db;
     private final MediaStorage storage;
@@ -28,7 +29,9 @@ class FeedService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cần cả thời điểm và ID phân trang.");
         }
         var select = """
-            SELECT p.id, p.caption, a.display_name AS author, p.video_key, p.product_id, p.created_at
+            SELECT p.id, p.caption, a.display_name AS author, p.video_key, p.product_id, p.created_at,
+                   (SELECT count(*) FROM post_likes l WHERE l.post_id=p.id) AS like_count,
+                   (SELECT count(*) FROM post_comments c WHERE c.post_id=p.id) AS comment_count
             FROM posts p JOIN accounts a ON a.id = p.author_id
             """;
         var sort = " ORDER BY p.created_at DESC, p.id DESC LIMIT 13";

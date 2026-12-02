@@ -1,0 +1,31 @@
+﻿# DUET-F05-001 developer handoff
+
+Status: developer implementation snapshot; CTO/Founder review and QA retest are pending. This document is not a QA pass.
+
+## Implemented slice
+
+- Per-account like/unlike and bookmark/save, idempotent at the database primary key, returned with current counters.
+- Public comment read with exclusive `(created_at,id)` cursor and limit clamped to 1..50. Comment create requires an authenticated session, `X-Duet-Expected-Account-Id`, and UUID `Idempotency-Key`.
+- Comment insert is atomic on `(author_id,post_id,idempotency_key)`: `201` for a new row, `200` for the same versioned fingerprint after authorization recheck, `409` for a different payload.
+- Share copies `/{video}/{postId}`. Detail routing/fetching is not implemented: the current client only scrolls when that post is already in the loaded feed and remains a blocked route-dependent case.
+
+## D2 normalization contract
+
+The service decodes JSON through Jackson, rejects unpaired Java surrogate code units, converts CRLF/CR to LF, rejects C0/C1 controls except TAB/LF, trims only U+0020/TAB/LF (NBSP is retained), counts Unicode code points 1..500, and performs no NFC/NFKC. Fingerprint version is `v2` and includes the version plus normalized UTF-8 body. The frontend does not apply UTF-16 `maxLength`; the backend remains authoritative.
+
+Vectors reviewed against the implementation: `"  a\t\r\n" -> "a"`; NBSP is retained; 500 emoji code points are accepted; 501 are rejected; lone high/low surrogate is rejected; CRLF becomes LF; C0/C1 other than TAB/LF is rejected. Runtime API vector execution requires an isolated seeded environment and was not run against QA.
+
+## Retry and identity assumptions
+
+The browser retains one idempotency key for an unchanged comment payload until the request succeeds; a changed payload gets a new key. A retry must use the same authenticated session and expected-account header. Post-commit response-loss/overlap barriers are QA-only instrumentation and are not included here; those variants remain BLOCKED.
+
+## Verification
+
+- `docker build --tag duet-f05-api backend`: PASS (Maven/JDK 21, no test sources present).
+- `docker build --tag duet-f05-web frontend`: PASS (`tsc --noEmit` and Vite production build).
+- `git diff --check`: PASS (line-ending warning only).
+- No QA 18082/18083 environment, database, fixture, or incident data was accessed or changed.
+
+## Handoff gates
+
+Commit and push this feature branch, then provide the exact SHA and PR URL if created. CTO review, Founder merge, DevOps SHA/build verification, and QA testing remain required. OAuth, route detail, retention/delete/moderation, private/block policy, and QA-only race instrumentation are outside this slice or unresolved.
