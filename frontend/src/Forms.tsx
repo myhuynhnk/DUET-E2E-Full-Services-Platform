@@ -3,7 +3,7 @@ import { api, type Account, type Config, type Product } from './api'
 import { ProviderIcon } from './Icons'
 
 type Props = { config: Config; onChange: () => Promise<void> }
-type Submit = (data: FormData) => Promise<void>
+type Submit = (data: FormData) => Promise<void | boolean>
 
 function Form({ title, submit, children }: { title: string; submit: Submit; children: React.ReactNode }) {
   const [status, setStatus] = useState('')
@@ -14,7 +14,8 @@ function Form({ title, submit, children }: { title: string; submit: Submit; chil
     setBusy(true)
     setStatus('')
     try {
-      await submit(new FormData(form))
+      const applied = await submit(new FormData(form))
+      if (applied === false) return
       form.reset()
       setStatus('Đã lưu.')
     } catch (error) {
@@ -30,7 +31,7 @@ function Form({ title, submit, children }: { title: string; submit: Submit; chil
   </form>
 }
 
-export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { config: Config; signedIn: (account: Account, token?: number) => void; onAuthStart?: () => number; onAuthFailure?: (token?: number) => void }) {
+export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { config: Config; signedIn: (account: Account, token?: number) => Promise<boolean> | boolean; onAuthStart?: () => number; onAuthFailure?: (token?: number) => void }) {
   const [register, setRegister] = useState(false)
   return <div className="auth-card"><div className="auth-intro"><div className="auth-logo">D<span>●</span></div><h1>{register ? 'Tạo tài khoản Duet' : 'Đăng nhập Duet'}</h1><p>Một tài khoản để khám phá video và mua sắm tại các Kiot.</p></div>
     <div className="social-logins">
@@ -44,7 +45,7 @@ export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { con
       const token = onAuthStart?.()
       try {
         const account = await api<Account>('/api/auth/' + (register ? 'register' : 'login'), Object.fromEntries(data), config)
-        signedIn(account, token)
+        return signedIn(account, token)
       } catch (error) {
         onAuthFailure?.(token)
         throw error
