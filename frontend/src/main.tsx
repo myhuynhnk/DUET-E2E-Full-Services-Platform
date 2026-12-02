@@ -63,6 +63,7 @@ function App() {
   const refreshGeneration = useRef(0)
   const identityGeneration = useRef(0)
   const identityCheckInFlight = useRef(false)
+  const probeToken = useRef(0)
   const accountRef = useRef<Account | undefined>(undefined)
   accountRef.current = account
 
@@ -72,6 +73,8 @@ function App() {
     setCartPrices(Object.fromEntries(items.map(item => [item.productId,item.unitPrice])))
   }
   function invalidateIdentity() {
+    probeToken.current++
+    identityCheckInFlight.current = false
     identityGeneration.current++
     refreshGeneration.current++
     setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
@@ -79,6 +82,8 @@ function App() {
     return identityGeneration.current
   }
   async function signedIn(user: Account) {
+    probeToken.current++
+    identityCheckInFlight.current = false
     const identity = ++identityGeneration.current
     refreshGeneration.current++
     setIdentityReady(false)
@@ -231,6 +236,7 @@ function App() {
       if (disposed || identityCheckInFlight.current) return
       const expectedId = accountRef.current?.id
       const probeIdentity = invalidateIdentity()
+      const token = ++probeToken.current
       identityCheckInFlight.current = true
       setIdentityReady(false)
       setSessionError('')
@@ -268,7 +274,7 @@ function App() {
           setIdentityReady(true)
         }
       } finally {
-        if (probeIdentity === identityGeneration.current) identityCheckInFlight.current = false
+        if (token === probeToken.current) identityCheckInFlight.current = false
       }
     }
     const onVisibility = () => { if (document.visibilityState === 'visible') void verifySessionIdentity() }
@@ -325,12 +331,14 @@ function App() {
   }
 
   const protectedSection = section === 'ÄÄƒng bÃ i' || section === 'ÄÆ¡n hÃ ng'
-  if (sessionError && !identityReady) return <main className="page-main"><p className="error" role="alert">{sessionError}</p><button onClick={() => window.dispatchEvent(new Event('focus'))}>Retry session verification</button></main>
+  if (sessionError) return <main className="page-main"><p className="error" role="alert">{sessionError}</p><button onClick={() => window.dispatchEvent(new Event('focus'))}>Retry session verification</button></main>
   if (!identityReady) return <main className="page-main">Äang táº£i tÃ i khoáº£n vÃ  giá» hÃ ngâ€¦</main>
   return <>
     <header className="topbar"><button className="brand" onClick={() => go('Video')}>DUET<span>â—</span></button><span className="tagline">Má»—i Kiot lÃ  má»™t showroom Â· Duet káº¿t ná»‘i</span><div className="top-actions"><button onClick={() => go('Live')}>â—‰ LIVE</button><button onClick={() => go('Giá» hÃ ng')} aria-label="Giá» hÃ ng"><Icon name="cart"/> {Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)}</button>
     {account ? <div className="actions"><span>{account.displayName}</span>
       <button disabled={busy} onClick={() => void run(async () => {
+        probeToken.current++
+        identityCheckInFlight.current = false
         const identity = ++identityGeneration.current
         refreshGeneration.current++
         setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
