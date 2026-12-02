@@ -101,13 +101,13 @@ class PostInteractionService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bình luận chứa surrogate không hợp lệ.");
             }
         }
+        body.codePoints().forEach(cp -> { if ((cp < 0x20 && cp != 0x09 && cp != 0x0A) || (cp >= 0x7f && cp <= 0x9f)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bình luận chứa ký tự điều khiển không được phép."); });
         int start = 0, end = body.length();
         while (start < end && isTrimChar(body.charAt(start))) start++;
         while (end > start && isTrimChar(body.charAt(end - 1))) end--;
         body = body.substring(start, end);
         int count = body.codePointCount(0, body.length());
         if (body.isEmpty() || count > 500) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bình luận dài 1–500 code point.");
-        body.codePoints().forEach(cp -> { if ((cp < 0x20 && cp != 0x09 && cp != 0x0A) || (cp >= 0x7f && cp <= 0x9f)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bình luận chứa ký tự điều khiển không được phép."); });
         return body;
     }
 
