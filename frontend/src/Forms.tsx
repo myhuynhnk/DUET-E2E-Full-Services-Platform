@@ -31,7 +31,7 @@ function Form({ title, submit, children }: { title: string; submit: Submit; chil
   </form>
 }
 
-export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { config: Config; signedIn: (account: Account, token?: number) => Promise<boolean> | boolean; onAuthStart?: () => number; onAuthFailure?: (token?: number) => void }) {
+export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { config: Config; signedIn: (account: Account, token?: number) => Promise<boolean> | boolean; onAuthStart?: () => number; onAuthFailure?: (token?: number) => boolean | void }) {
   const [register, setRegister] = useState(false)
   return <div className="auth-card"><div className="auth-intro"><div className="auth-logo">D<span>●</span></div><h1>{register ? 'Tạo tài khoản Duet' : 'Đăng nhập Duet'}</h1><p>Một tài khoản để khám phá video và mua sắm tại các Kiot.</p></div>
     <div className="social-logins">
@@ -47,7 +47,7 @@ export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { con
         const account = await api<Account>('/api/auth/' + (register ? 'register' : 'login'), Object.fromEntries(data), config)
         return signedIn(account, token)
       } catch (error) {
-        onAuthFailure?.(token)
+        if (onAuthFailure?.(token) === false) return false
         throw error
       }
     }}>

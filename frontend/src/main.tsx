@@ -105,6 +105,7 @@ function App() {
       return true
     } catch (error) {
       if (identity === identityGeneration.current && authToken === authAttemptToken.current && directPath) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
+      if (identity !== identityGeneration.current || authToken !== authAttemptToken.current) return false
       throw error
     } finally {
       if (identity === identityGeneration.current && authToken === authAttemptToken.current) {
@@ -200,11 +201,11 @@ function App() {
     if (id && feed.items.some(post => post.id === id)) document.getElementById('video-' + id)?.scrollIntoView({ block: 'start' })
   }, [feed.items])
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, isCurrent: () => boolean = () => true) {
     setMessage('')
     setBusy(true)
     try { await action() }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'CÃ³ lá»—i xáº£y ra.') }
+    catch (error) { if (isCurrent()) setMessage(error instanceof Error ? error.message : 'CÃ³ lá»—i xáº£y ra.') }
     finally { setBusy(false) }
   }
 
@@ -367,7 +368,7 @@ function App() {
     </header>
     <nav className="side-nav" aria-label="Äiá»u hÆ°á»›ng chÃ­nh">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={item === 'ÄÄƒng bÃ i' ? 'create-icon' : ''}>{item === 'Giá» hÃ ng' ? <Icon name="cart"/> : ['âŒ‚', 'â—‰', 'â–¦', 'ï¼‹', '', 'â˜·'][i]}</span><small>{['Trang chá»§', 'Live', 'Kiot', 'Táº¡o', 'Giá» hÃ ng', 'ÄÆ¡n hÃ ng'][i]}</small></button>)}<button onClick={() => go('ÄÄƒng bÃ i')}><span>â™™</span><small>{account ? 'TÃ i khoáº£n' : 'TÃ´i'}</small></button></nav>
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chá»£' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
-      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity(); return authAttemptToken.current }} onAuthFailure={token => { if (token === authAttemptToken.current) setSessionError('Đăng nhập không thành công; phiên vẫn bị khóa cho tới khi xác minh lại.') }} signedIn={async (user, token) => {
+      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity(); return authAttemptToken.current }} onAuthFailure={token => { if (token === authAttemptToken.current) { setSessionError('Đăng nhập không thành công; phiên vẫn bị khóa cho tới khi xác minh lại.'); return true } return false }} signedIn={async (user, token) => {
         let applied = false
         await run(async () => {
           applied = await signedIn(user, token)
@@ -378,7 +379,7 @@ function App() {
             const nextOrders = await api<Order[]>('/api/orders')
             if (identity === identityGeneration.current && token === authAttemptToken.current) setOrders(nextOrders)
           }
-        })
+        }, () => token !== undefined && token === authAttemptToken.current)
         return applied
       }} />}
       {section === 'Video' && <>
