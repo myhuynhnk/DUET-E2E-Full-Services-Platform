@@ -42,3 +42,7 @@ CTO review and Founder merge, DevOps SHA/build verification, and QA testing rema
 `GET /api/posts/{postId}` now resolves one UUID independently of feed pagination and returns the same post/counter DTO. Invalid UUIDs are rejected by request binding; missing/unavailable posts return a generic 404. The `/video/{postId}` client path loads this detail record directly (or shows the existing error/loading state) and does not scan the feed. Current data model exposes posts/media publicly; private/block visibility and media authorization are not implemented or claimed.
 
 OAuth return handling now preserves only a same-origin `/video/{UUID}` path in sessionStorage before an enabled provider redirect, restores it once after callback, and lets the normal detail fetch recheck the post. It does not persist tokens or accept arbitrary external return URLs. Runtime OAuth/provider and media authorization remain untested/configuration-dependent.
+
+## Identity/detail lifecycle reconciliation
+
+Refresh clears the visible feed immediately, tracks a generation token, and ignores late responses from an older refresh. Direct detail has separate loading/error state. Signed-in/session restoration calls refresh again so `/video/{UUID}` is fetched under the current identity; logout invalidates the generation and clears visible post state. These guards are source-level only until QA runs browser identity-switch and stale-response cases.

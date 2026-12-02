@@ -40,6 +40,8 @@ function App() {
   const [account, setAccount] = useState<Account>()
   const [identityReady, setIdentityReady] = useState(false)
   const [feed, setFeed] = useState<Feed>({ items: [], hasMore: false })
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState('')
   const [interactions, setInteractions] = useState<Record<string, InteractionState>>({})
   const [comments, setComments] = useState<Record<string, PostComment[]>>({})
   const [commentDraft, setCommentDraft] = useState<Record<string, string>>({})
@@ -56,6 +58,7 @@ function App() {
   const [message, setMessage] = useState(() => new URLSearchParams(location.search).has('auth_error') ? 'ÄÄƒng nháº­p qua nhÃ  cung cáº¥p khÃ´ng thÃ nh cÃ´ng hoáº·c Ä‘Ã£ bá»‹ há»§y. Vui lÃ²ng thá»­ láº¡i.' : '')
   const [busy, setBusy] = useState(false)
   const requestId = useRef<string>(sessionStorage.getItem('duet-checkout-id') || crypto.randomUUID())
+  const refreshGeneration = useRef(0)
 
   useEffect(() => { if (identityReady && !account) { localStorage.setItem('duet-guest-cart', JSON.stringify(cart)); localStorage.setItem('duet-guest-prices', JSON.stringify(cartPrices)) } }, [cart, cartPrices, account, identityReady])
   function applyServerCart(items: CartItem[]) {
@@ -65,23 +68,33 @@ function App() {
   async function signedIn(user: Account) {
     setIdentityReady(false)
     setAccount(user); setCart({}); setCartPrices({}); setInteractions({}); setComments({}); commentIntent.current = {}
-    try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
+    try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); await refresh(); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
     finally { setIdentityReady(true) }
   }
 
   async function refresh() {
+    const generation = ++refreshGeneration.current
     const directId = location.pathname.startsWith('/video/') ? location.pathname.slice('/video/'.length) : new URLSearchParams(location.search).get('video')
-    const [nextFeed, nextCatalog, directPost] = await Promise.all([
-      api<Feed>('/api/posts'),
-      api<Product[]>('/api/products'),
-      directId ? api<Post>('/api/posts/' + directId) : Promise.resolve<Post | undefined>(undefined),
-    ])
-    setFeed(directPost ? { items: [directPost], hasMore: false } : nextFeed)
-    setCatalog(nextCatalog)
-    setResults(null)
-    if (account) {
-      const states = await Promise.all((directPost ? [directPost] : nextFeed.items).map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
-      setInteractions(Object.fromEntries(states))
+    setFeed({ items: [], hasMore: false }); setResults(null)
+    setDetailError(''); setDetailLoading(Boolean(directId))
+    try {
+      const [nextFeed, nextCatalog, directPost] = await Promise.all([
+        api<Feed>('/api/posts'),
+        api<Product[]>('/api/products'),
+        directId ? api<Post>('/api/posts/' + directId) : Promise.resolve<Post | undefined>(undefined),
+      ])
+      if (generation !== refreshGeneration.current) return
+      setFeed(directPost ? { items: [directPost], hasMore: false } : nextFeed)
+      setCatalog(nextCatalog)
+      if (account) {
+        const states = await Promise.all((directPost ? [directPost] : nextFeed.items).map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
+        if (generation === refreshGeneration.current) setInteractions(Object.fromEntries(states))
+      }
+    } catch (error) {
+      if (generation === refreshGeneration.current && directId) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
+      throw error
+    } finally {
+      if (generation === refreshGeneration.current) setDetailLoading(false)
     }
   }
 
@@ -149,7 +162,7 @@ function App() {
       setConfig(await api<Config>('/api/auth/config'))
       await Promise.all([
         refresh(),
-        api<Account>('/api/auth/me').then(async user => { const items = await api<CartItem[]>('/api/cart'); setAccount(user); applyServerCart(items); const states = await Promise.all(feed.items.map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const)); setInteractions(Object.fromEntries(states)) }).catch(error => {
+        api<Account>('/api/auth/me').then(async user => { const items = await api<CartItem[]>('/api/cart'); setAccount(user); applyServerCart(items); await refresh() }).catch(error => {
           if (!(error instanceof ApiError && error.status === 401)) throw error
           setCart(guestCart()); setCartPrices(guestPrices())
         }).finally(() => setIdentityReady(true)),
@@ -216,7 +229,7 @@ function App() {
         setIdentityReady(false)
         try {
         await api('/logout', {}, config)
-        setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); setInteractions({}); setComments({}); commentIntent.current = {}; go('Video')
+        refreshGeneration.current++; setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); setInteractions({}); setComments({}); commentIntent.current = {}; setFeed({ items: [], hasMore: false }); go('Video')
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         setConfig(await api<Config>('/api/auth/config'))
         } finally { setIdentityReady(true) }
@@ -231,7 +244,7 @@ function App() {
         if (section === 'ÄÆ¡n hÃ ng') setOrders(await api<Order[]>('/api/orders'))
       })} />}
       {section === 'Video' && <>
-        <div className="feed-top"><button onClick={() => go('Live')}>â—‰ LIVE</button><div><button disabled title="ChÆ°a há»— trá»£">Äang theo dÃµi</button><button className="selected">Äá» xuáº¥t</button></div><button onClick={() => go('Chá»£')}>âŒ•</button></div><div className="feed">{feed.items.map(post => {
+        <div className="feed-top"><button onClick={() => go('Live')}>â—‰ LIVE</button><div><button disabled title="ChÆ°a há»— trá»£">Äang theo dÃµi</button><button className="selected">Äá» xuáº¥t</button></div><button onClick={() => go('Chá»£')}>âŒ•</button></div>{detailLoading && <p role="status">Đang mở video…</p>}{detailError && <p className="error" role="alert">{detailError}</p>}<div className="feed">{feed.items.map(post => {
           const product = catalog.find(p => p.id === post.productId)
           const interaction = interactions[post.id] || { likeCount: post.likeCount, commentCount: post.commentCount, likedByMe: false, bookmarkedByMe: false }
           return <article className="feed-card" id={'video-' + post.id} key={post.id}>
