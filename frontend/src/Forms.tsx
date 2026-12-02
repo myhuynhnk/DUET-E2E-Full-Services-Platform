@@ -30,7 +30,7 @@ function Form({ title, submit, children }: { title: string; submit: Submit; chil
   </form>
 }
 
-export function AuthForm({ config, signedIn }: { config: Config; signedIn: (account: Account) => void }) {
+export function AuthForm({ config, signedIn, onAuthStart }: { config: Config; signedIn: (account: Account) => void; onAuthStart?: () => void }) {
   const [register, setRegister] = useState(false)
   return <div className="auth-card"><div className="auth-intro"><div className="auth-logo">D<span>●</span></div><h1>{register ? 'Tạo tài khoản Duet' : 'Đăng nhập Duet'}</h1><p>Một tài khoản để khám phá video và mua sắm tại các Kiot.</p></div>
     <div className="social-logins">
@@ -41,6 +41,7 @@ export function AuthForm({ config, signedIn }: { config: Config; signedIn: (acco
             <div className="social-disabled" key={provider.name}><ProviderIcon name={provider.name}/>Tiếp tục với {provider.name}<small>Chưa cấu hình</small></div>)}
     </div><div className="auth-divider"><span>hoặc dùng email</span></div>
     <Form title={register ? 'Tạo tài khoản' : 'Đăng nhập'} submit={async (data) => {
+      onAuthStart?.()
       const account = await api<Account>('/api/auth/' + (register ? 'register' : 'login'), Object.fromEntries(data), config)
       signedIn(account)
     }}>
