@@ -56,6 +56,7 @@ class PostInteractionService {
 
     CommentPage comments(UUID postId, OffsetDateTime after, UUID afterId, int requestedLimit) {
         ensurePost(postId);
+        if ((after == null) != (afterId == null)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cursor comments phai co ca after va afterId.");
         int limit = Math.max(1, Math.min(50, requestedLimit));
         var sql = """
             SELECT c.id, a.display_name author, c.body, c.created_at

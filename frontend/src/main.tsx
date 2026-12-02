@@ -46,6 +46,7 @@ function App() {
   const [detailError, setDetailError] = useState('')
   const [interactions, setInteractions] = useState<Record<string, InteractionState>>({})
   const [comments, setComments] = useState<Record<string, PostComment[]>>({})
+  const [commentCursors, setCommentCursors] = useState<Record<string, { after: string; afterId: string }>>({})
   const [commentDraft, setCommentDraft] = useState<Record<string, string>>({})
   const commentIntent = useRef<Record<string, { key: string; payload: string; accountId: string }>>({})
   const [commentsOpen, setCommentsOpen] = useState<Record<string, boolean>>({})
@@ -65,8 +66,14 @@ function App() {
   const identityCheckInFlight = useRef(false)
   const probeToken = useRef(0)
   const authAttemptToken = useRef(0)
+  const commentIntentAccount = useRef<string | undefined>(undefined)
   const accountRef = useRef<Account | undefined>(undefined)
   accountRef.current = account
+
+  useEffect(() => {
+    if (commentIntentAccount.current !== undefined && commentIntentAccount.current !== account?.id) commentIntent.current = {}
+    commentIntentAccount.current = account?.id
+  }, [account?.id])
 
   useEffect(() => { if (identityReady && !account) { localStorage.setItem('duet-guest-cart', JSON.stringify(cart)); localStorage.setItem('duet-guest-prices', JSON.stringify(cartPrices)) } }, [cart, cartPrices, account, identityReady])
   function applyServerCart(items: CartItem[]) {
@@ -79,7 +86,7 @@ function App() {
     identityCheckInFlight.current = false
     identityGeneration.current++
     refreshGeneration.current++
-    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
+    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({})
     setDetailError(''); setDetailLoading(false); setSessionError(''); setSessionVerified(false)
     return identityGeneration.current
   }
@@ -91,7 +98,7 @@ function App() {
     refreshGeneration.current++
     setIdentityReady(false)
     setSessionError(''); setSessionVerified(false)
-    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
+    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({}); commentIntent.current = {}
     setAccount(user); setCart({}); setCartPrices({})
     const directPath = /^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)
     try {
@@ -162,11 +169,21 @@ function App() {
     if (identity === identityGeneration.current && generation === refreshGeneration.current) setInteractions(previous => ({ ...previous, [postId]: state }))
   }
 
-  async function loadComments(postId: string) {
+  async function loadComments(postId: string, append = false) {
     const identity = identityGeneration.current
     const generation = refreshGeneration.current
-    const page = await api<CommentPage>('/api/posts/' + postId + '/comments?limit=20')
-    if (identity === identityGeneration.current && generation === refreshGeneration.current) setComments(previous => ({ ...previous, [postId]: page.items }))
+    const query = new URLSearchParams({ limit: '20' })
+    const cursor = append ? commentCursors[postId] : undefined
+    if (cursor) { query.set('after', cursor.after); query.set('afterId', cursor.afterId) }
+    const page = await api<CommentPage>('/api/posts/' + postId + '/comments?' + query.toString())
+    if (identity !== identityGeneration.current || generation !== refreshGeneration.current) return
+    setComments(previous => ({ ...previous, [postId]: append ? [...(previous[postId] || []), ...page.items] : page.items }))
+    setCommentCursors(previous => {
+      const next = { ...previous }
+      if (page.nextAfter && page.nextAfterId) next[postId] = { after: page.nextAfter, afterId: page.nextAfterId }
+      else delete next[postId]
+      return next
+    })
   }
 
   async function submitComment(postId: string) {
@@ -354,7 +371,7 @@ function App() {
         identityCheckInFlight.current = false
         const identity = ++identityGeneration.current
         refreshGeneration.current++
-        setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
+        setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({}); commentIntent.current = {}
         setIdentityReady(false); setSessionVerified(false)
         try {
         await api('/logout', {}, config)
@@ -393,7 +410,7 @@ function App() {
             <div className="video-caption"><strong>@{post.author}</strong><p>{post.caption}</p><span>â™« Ã‚m thanh gá»‘c Â· {post.author}</span>
             {product && <button disabled={!product.stock || busy} onClick={() => void run(async () => {
               await changeCart(product, (cart[product.id] || 0) + 1); go('Giá» hÃ ng')
-            })}>🛍 {product.name} · {vnd(product.price)}</button>}</div><div className="video-actions"><div className="avatar">{post.author.charAt(0)}</div><button aria-pressed={interaction.likedByMe} onClick={() => void run(() => toggleInteraction(post.id, 'like'))}><Icon name="heart"/><small>{interaction.likeCount} Like</small></button><button onClick={() => void run(async () => { const open = !commentsOpen[post.id]; setCommentsOpen(previous => ({ ...previous, [post.id]: open })); if (open && !comments[post.id]) await loadComments(post.id) })}><Icon name="comment"/><small>{interaction.commentCount} Comment</small></button><button aria-pressed={interaction.bookmarkedByMe} onClick={() => void run(() => toggleInteraction(post.id, 'bookmark'))}><Icon name="bookmark"/><small>{interaction.bookmarkedByMe ? 'Đã lưu' : 'Lưu'}</small></button><button onClick={() => void run(async () => { const link = location.origin + '/video/' + post.id; await navigator.clipboard.writeText(link); setMessage('Đã sao chép liên kết video.') })}><Icon name="share"/><small>Chia sẻ</small></button></div>{commentsOpen[post.id] && <div className="comments-panel"><div className="comments-list">{(comments[post.id] || []).map(comment => <p key={comment.id}><strong>@{comment.author}</strong> {comment.body}</p>)}{comments[post.id]?.length === 0 && <small>Chưa có bình luận.</small>}</div>{account ? <form onSubmit={event => { event.preventDefault(); void run(() => submitComment(post.id)) }}><input value={commentDraft[post.id] || ''} placeholder="Viết bình luận…" onChange={event => setCommentDraft(previous => ({ ...previous, [post.id]: event.target.value }))} /><button disabled={busy || !(commentDraft[post.id] || '')}>Gửi</button></form> : <button onClick={() => go(navigation[3])}>Đăng nhập để bình luận</button>}</div>} </article>
+            })}>🛍 {product.name} · {vnd(product.price)}</button>}</div><div className="video-actions"><div className="avatar">{post.author.charAt(0)}</div><button aria-pressed={interaction.likedByMe} onClick={() => void run(() => toggleInteraction(post.id, 'like'))}><Icon name="heart"/><small>{interaction.likeCount} Like</small></button><button onClick={() => void run(async () => { const open = !commentsOpen[post.id]; setCommentsOpen(previous => ({ ...previous, [post.id]: open })); if (open && !comments[post.id]) await loadComments(post.id) })}><Icon name="comment"/><small>{interaction.commentCount} Comment</small></button><button aria-pressed={interaction.bookmarkedByMe} onClick={() => void run(() => toggleInteraction(post.id, 'bookmark'))}><Icon name="bookmark"/><small>{interaction.bookmarkedByMe ? 'Đã lưu' : 'Lưu'}</small></button><button onClick={() => void run(async () => { const link = location.origin + '/video/' + post.id; await navigator.clipboard.writeText(link); setMessage('Đã sao chép liên kết video.') })}><Icon name="share"/><small>Chia sẻ</small></button></div>{commentsOpen[post.id] && <div className="comments-panel"><div className="comments-list">{(comments[post.id] || []).map(comment => <p key={comment.id}><strong>@{comment.author}</strong> {comment.body}</p>)}{comments[post.id]?.length === 0 && <small>Chưa có bình luận.</small>}</div>{commentCursors[post.id] && <button disabled={busy} onClick={() => void run(() => loadComments(post.id, true))}>Load more comments</button>}{account ? <form onSubmit={event => { event.preventDefault(); void run(() => submitComment(post.id)) }}><input value={commentDraft[post.id] || ''} placeholder="Viết bình luận…" onChange={event => setCommentDraft(previous => ({ ...previous, [post.id]: event.target.value }))} /><button disabled={busy || !(commentDraft[post.id] || '')}>Gửi</button></form> : <button onClick={() => go(navigation[3])}>Đăng nhập để bình luận</button>}</div>} </article>
         })}</div>
         {feed.hasMore && <button disabled={busy} onClick={() => void run(async () => {
           const last = feed.items.at(-1)!
