@@ -29,3 +29,9 @@ The browser retains one idempotency key for an unchanged comment payload until t
 ## Handoff gates
 
 Commit and push this feature branch, then provide the exact SHA and PR URL if created. CTO review, Founder merge, DevOps SHA/build verification, and QA testing remain required. OAuth, route detail, retention/delete/moderation, private/block policy, and QA-only race instrumentation are outside this slice or unresolved.
+
+## CTO review reconciliation
+
+- Comment reads are oldest-first with `ORDER BY (created_at,id) ASC`; `after/afterId` is exclusive and the response returns `nextAfter/nextAfterId`.
+- The browser stores retry intent with payload and original account id, clears it on identity changes/logout, and sends the expected-account precondition. A changed account cannot reuse the prior account's intent key.
+- v2-to-v1 compatibility was assessed by static review of the versioned schema/replay query only; no existing database, volume, QA environment, or fixture was modified. A stored v2 row cannot be replayed as v1 because version is compared with the fingerprint, so the safe decision is no in-place rewrite or migration. Existing v2 data would require an isolated, approved migration fixture before any policy change.

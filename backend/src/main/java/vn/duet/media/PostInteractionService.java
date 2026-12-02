@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 class PostInteractionService {
     record State(long likeCount, long commentCount, boolean likedByMe, boolean bookmarkedByMe) {}
     record Comment(UUID id, String author, String body, OffsetDateTime createdAt) {}
-    record CommentPage(List<Comment> items, OffsetDateTime nextBefore, UUID nextBeforeId) {}
+    record CommentPage(List<Comment> items, OffsetDateTime nextAfter, UUID nextAfterId) {}
     record CommentResult(Comment comment, boolean created) {}
     private final JdbcClient db;
 
@@ -54,16 +54,16 @@ class PostInteractionService {
         return state(postId, account);
     }
 
-    CommentPage comments(UUID postId, OffsetDateTime before, UUID beforeId, int requestedLimit) {
+    CommentPage comments(UUID postId, OffsetDateTime after, UUID afterId, int requestedLimit) {
         ensurePost(postId);
         int limit = Math.max(1, Math.min(50, requestedLimit));
         var sql = """
             SELECT c.id, a.display_name author, c.body, c.created_at
             FROM post_comments c JOIN accounts a ON a.id=c.author_id
             WHERE c.post_id=?
-            """ + (before == null ? "" : " AND (c.created_at,c.id) < (?,?)") + " ORDER BY c.created_at DESC, c.id DESC LIMIT " + limit;
+            """ + (after == null ? "" : " AND (c.created_at,c.id) > (?,?)") + " ORDER BY c.created_at ASC, c.id ASC LIMIT " + limit;
         var query = db.sql(sql).param(postId);
-        if (before != null) query.params(before, beforeId);
+        if (after != null) query.params(after, afterId);
         var items = query.query(Comment.class).list();
         if (items.size() < limit) return new CommentPage(items, null, null);
         var last = items.get(items.size() - 1);

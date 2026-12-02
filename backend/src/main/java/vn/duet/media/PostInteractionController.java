@@ -36,7 +36,7 @@ class PostInteractionController {
     @DeleteMapping("/like") PostInteractionService.State unlike(@PathVariable UUID postId, HttpServletRequest request) { return service.like(postId, expectedAccount(request), false); }
     @PutMapping("/bookmark") PostInteractionService.State bookmark(@PathVariable UUID postId, HttpServletRequest request) { return service.bookmark(postId, expectedAccount(request), true); }
     @DeleteMapping("/bookmark") PostInteractionService.State unbookmark(@PathVariable UUID postId, HttpServletRequest request) { return service.bookmark(postId, expectedAccount(request), false); }
-    @GetMapping("/comments") PostInteractionService.CommentPage comments(@PathVariable UUID postId, @RequestParam(required=false) OffsetDateTime before, @RequestParam(required=false) UUID beforeId, @RequestParam(defaultValue="20") int limit) { return service.comments(postId, before, beforeId, limit); }
+    @GetMapping("/comments") PostInteractionService.CommentPage comments(@PathVariable UUID postId, @RequestParam(required=false) OffsetDateTime after, @RequestParam(required=false) UUID afterId, @RequestParam(defaultValue="20") int limit) { return service.comments(postId, after, afterId, limit); }
     @PostMapping("/comments") ResponseEntity<PostInteractionService.Comment> comment(@PathVariable UUID postId, @Valid @RequestBody CommentBody body, HttpServletRequest request) {
         var result = service.comment(postId, expectedAccount(request), body.body(), idempotencyKey(request));
         return ResponseEntity.status(result.created() ? 201 : 200).body(result.comment());

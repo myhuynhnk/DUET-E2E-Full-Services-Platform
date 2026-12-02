@@ -43,7 +43,7 @@ function App() {
   const [interactions, setInteractions] = useState<Record<string, InteractionState>>({})
   const [comments, setComments] = useState<Record<string, PostComment[]>>({})
   const [commentDraft, setCommentDraft] = useState<Record<string, string>>({})
-  const commentIntent = useRef<Record<string, { key: string; payload: string }>>({})
+  const commentIntent = useRef<Record<string, { key: string; payload: string; accountId: string }>>({})
   const [commentsOpen, setCommentsOpen] = useState<Record<string, boolean>>({})
   const [catalog, setCatalog] = useState<Product[]>([])
   const [search, setSearch] = useState('')
@@ -64,7 +64,7 @@ function App() {
   }
   async function signedIn(user: Account) {
     setIdentityReady(false)
-    setAccount(user); setCart({}); setCartPrices({}); setInteractions({}); setComments({})
+    setAccount(user); setCart({}); setCartPrices({}); setInteractions({}); setComments({}); commentIntent.current = {}
     try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
     finally { setIdentityReady(true) }
   }
@@ -104,8 +104,8 @@ function App() {
     const body = commentDraft[postId] || ''
     if (!body) return
     const previous = commentIntent.current[postId]
-    const key = previous?.payload === body ? previous.key : crypto.randomUUID()
-    commentIntent.current[postId] = { key, payload: body }
+    const key = previous?.accountId === account.id && previous.payload === body ? previous.key : crypto.randomUUID()
+    commentIntent.current[postId] = { key, payload: body, accountId: account.id }
     await api<PostComment>('/api/posts/' + postId + '/comments', { body }, config, 'POST', { 'X-Duet-Expected-Account-Id': account.id, 'Idempotency-Key': key })
     delete commentIntent.current[postId]
     setCommentDraft(previous => ({ ...previous, [postId]: '' }))
@@ -208,7 +208,7 @@ function App() {
         setIdentityReady(false)
         try {
         await api('/logout', {}, config)
-        setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); setInteractions({}); setComments({}); go('Video')
+        setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); setInteractions({}); setComments({}); commentIntent.current = {}; go('Video')
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         setConfig(await api<Config>('/api/auth/config'))
         } finally { setIdentityReady(true) }
