@@ -71,7 +71,7 @@ function App() {
   accountRef.current = account
 
   useEffect(() => {
-    if (commentIntentAccount.current !== undefined && commentIntentAccount.current !== account?.id) commentIntent.current = {}
+    if (account?.id && commentIntentAccount.current !== undefined && commentIntentAccount.current !== account.id) commentIntent.current = {}
     commentIntentAccount.current = account?.id
   }, [account?.id])
 
