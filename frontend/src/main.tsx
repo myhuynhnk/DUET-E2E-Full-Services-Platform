@@ -39,6 +39,7 @@ function App() {
   const [config, setConfig] = useState<Config>()
   const [account, setAccount] = useState<Account>()
   const [identityReady, setIdentityReady] = useState(false)
+  const [sessionError, setSessionError] = useState('')
   const [sessionVerified, setSessionVerified] = useState(true)
   const [feed, setFeed] = useState<Feed>({ items: [], hasMore: false })
   const [detailLoading, setDetailLoading] = useState(false)
@@ -62,6 +63,8 @@ function App() {
   const refreshGeneration = useRef(0)
   const identityGeneration = useRef(0)
   const identityCheckInFlight = useRef(false)
+  const accountRef = useRef<Account | undefined>(undefined)
+  accountRef.current = account
 
   useEffect(() => { if (identityReady && !account) { localStorage.setItem('duet-guest-cart', JSON.stringify(cart)); localStorage.setItem('duet-guest-prices', JSON.stringify(cartPrices)) } }, [cart, cartPrices, account, identityReady])
   function applyServerCart(items: CartItem[]) {
@@ -72,13 +75,14 @@ function App() {
     identityGeneration.current++
     refreshGeneration.current++
     setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
-    setDetailError(''); setDetailLoading(false)
+    setDetailError(''); setDetailLoading(false); setSessionError('')
     return identityGeneration.current
   }
   async function signedIn(user: Account) {
     const identity = ++identityGeneration.current
     refreshGeneration.current++
     setIdentityReady(false)
+    setSessionError('')
     setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
     setAccount(user); setCart({}); setCartPrices({})
     const directPath = /^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)
@@ -225,32 +229,43 @@ function App() {
     let disposed = false
     async function verifySessionIdentity() {
       if (disposed || identityCheckInFlight.current) return
-      const expectedId = account?.id
+      const expectedId = accountRef.current?.id
       const probeIdentity = invalidateIdentity()
       identityCheckInFlight.current = true
-      setSessionVerified(false)
       setIdentityReady(false)
+      setSessionError('')
+      setSessionVerified(false)
       try {
-        const current = await api<Account>('/api/auth/me')
-        if (disposed || probeIdentity !== identityGeneration.current) return
-        if (current.id !== expectedId) {
-          setAccount(current)
-          setCart({}); setCartPrices({})
+        let current: Account | undefined
+        try {
+          current = await api<Account>('/api/auth/me')
+        } catch (error) {
+          if (disposed || probeIdentity !== identityGeneration.current) return
+          if (!(error instanceof ApiError && error.status === 401)) {
+            setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices())
+            setSessionError('Không thể xác minh phiên đăng nhập. Vui lòng thử lại.')
+            setIdentityReady(true)
+            return
+          }
+          setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices())
         }
-        await refresh(false)
+        if (disposed || probeIdentity !== identityGeneration.current) return
+        if (current && current.id !== expectedId) {
+          setAccount(current); setCart({}); setCartPrices({})
+        }
+        try {
+          await refresh(false)
+        } catch (error) {
+          if (!disposed && probeIdentity === identityGeneration.current) {
+            setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices())
+            setSessionError(error instanceof Error ? error.message : 'Không thể tải lại dữ liệu phiên.')
+            setIdentityReady(true)
+          }
+          return
+        }
         if (!disposed && probeIdentity === identityGeneration.current) {
           setSessionVerified(true)
           setIdentityReady(true)
-        }
-      } catch (error) {
-        if (disposed || probeIdentity !== identityGeneration.current) return
-        if (error instanceof ApiError && error.status === 401) {
-          setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices())
-          try { await refresh(false) } catch { /* remain cleared */ }
-          setSessionVerified(true)
-          setIdentityReady(true)
-        } else {
-          setDetailError('Không thể xác minh phiên đăng nhập. Vui lòng thử lại.')
         }
       } finally {
         if (probeIdentity === identityGeneration.current) identityCheckInFlight.current = false
@@ -260,7 +275,7 @@ function App() {
     window.addEventListener('focus', verifySessionIdentity)
     document.addEventListener('visibilitychange', onVisibility)
     return () => { disposed = true; window.removeEventListener('focus', verifySessionIdentity); document.removeEventListener('visibilitychange', onVisibility) }
-  }, [account?.id])
+  }, [])
   async function changeCart(product: Product, quantity: number) {
     const next = { ...cart }
     if (quantity <= 0) delete next[product.id]
@@ -310,6 +325,7 @@ function App() {
   }
 
   const protectedSection = section === 'ÄÄƒng bÃ i' || section === 'ÄÆ¡n hÃ ng'
+  if (sessionError && !identityReady) return <main className="page-main"><p className="error" role="alert">{sessionError}</p><button onClick={() => window.dispatchEvent(new Event('focus'))}>Retry session verification</button></main>
   if (!identityReady) return <main className="page-main">Äang táº£i tÃ i khoáº£n vÃ  giá» hÃ ngâ€¦</main>
   return <>
     <header className="topbar"><button className="brand" onClick={() => go('Video')}>DUET<span>â—</span></button><span className="tagline">Má»—i Kiot lÃ  má»™t showroom Â· Duet káº¿t ná»‘i</span><div className="top-actions"><button onClick={() => go('Live')}>â—‰ LIVE</button><button onClick={() => go('Giá» hÃ ng')} aria-label="Giá» hÃ ng"><Icon name="cart"/> {Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)}</button>
