@@ -64,6 +64,7 @@ function App() {
   const identityGeneration = useRef(0)
   const identityCheckInFlight = useRef(false)
   const probeToken = useRef(0)
+  const authAttemptToken = useRef(0)
   const accountRef = useRef<Account | undefined>(undefined)
   accountRef.current = account
 
@@ -73,6 +74,7 @@ function App() {
     setCartPrices(Object.fromEntries(items.map(item => [item.productId,item.unitPrice])))
   }
   function invalidateIdentity() {
+    authAttemptToken.current++
     probeToken.current++
     identityCheckInFlight.current = false
     identityGeneration.current++
@@ -81,7 +83,8 @@ function App() {
     setDetailError(''); setDetailLoading(false); setSessionError(''); setSessionVerified(false)
     return identityGeneration.current
   }
-  async function signedIn(user: Account) {
+  async function signedIn(user: Account, authToken?: number) {
+    if (authToken === undefined || authToken !== authAttemptToken.current) return
     probeToken.current++
     identityCheckInFlight.current = false
     const identity = ++identityGeneration.current
@@ -93,16 +96,16 @@ function App() {
     const directPath = /^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)
     try {
       const items = await api<CartItem[]>('/api/cart')
-      if (identity !== identityGeneration.current) return
+      if (identity !== identityGeneration.current || authToken !== authAttemptToken.current) return
       applyServerCart(items)
       const refreshed = await refresh(false)
-      if (refreshed && identity === identityGeneration.current) setSessionVerified(true)
-      if (identity === identityGeneration.current) setMessage('Giỏ khách được giữ riêng trên trình duyệt và không tự gộp vào tài khoản.')
+      if (refreshed && identity === identityGeneration.current && authToken === authAttemptToken.current) setSessionVerified(true)
+      if (identity === identityGeneration.current && authToken === authAttemptToken.current) setMessage('Giỏ khách được giữ riêng trên trình duyệt và không tự gộp vào tài khoản.')
     } catch (error) {
-      if (identity === identityGeneration.current && directPath) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
+      if (identity === identityGeneration.current && authToken === authAttemptToken.current && directPath) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
       throw error
     } finally {
-      if (identity === identityGeneration.current) {
+      if (identity === identityGeneration.current && authToken === authAttemptToken.current) {
         if (directPath) go('Video')
         setIdentityReady(true)
       }
@@ -127,6 +130,7 @@ function App() {
         const states = await Promise.all((directPost ? [directPost] : nextFeed.items).map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
         if (generation === refreshGeneration.current && identity === identityGeneration.current) setInteractions(Object.fromEntries(states))
       }
+      if (generation !== refreshGeneration.current || identity !== identityGeneration.current) return false
       return true
     } catch (error) {
       if (generation === refreshGeneration.current && identity === identityGeneration.current && directId) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
@@ -360,8 +364,8 @@ function App() {
     </header>
     <nav className="side-nav" aria-label="Äiá»u hÆ°á»›ng chÃ­nh">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={item === 'ÄÄƒng bÃ i' ? 'create-icon' : ''}>{item === 'Giá» hÃ ng' ? <Icon name="cart"/> : ['âŒ‚', 'â—‰', 'â–¦', 'ï¼‹', '', 'â˜·'][i]}</span><small>{['Trang chá»§', 'Live', 'Kiot', 'Táº¡o', 'Giá» hÃ ng', 'ÄÆ¡n hÃ ng'][i]}</small></button>)}<button onClick={() => go('ÄÄƒng bÃ i')}><span>â™™</span><small>{account ? 'TÃ i khoáº£n' : 'TÃ´i'}</small></button></nav>
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chá»£' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
-      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity() }} onAuthFailure={() => { setSessionError('Đăng nhập không thành công; phiên vẫn bị khóa cho tới khi xác minh lại.') }} signedIn={user => void run(async () => {
-        await signedIn(user)
+      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity(); return authAttemptToken.current }} onAuthFailure={token => { if (token === authAttemptToken.current) setSessionError('Đăng nhập không thành công; phiên vẫn bị khóa cho tới khi xác minh lại.') }} signedIn={(user, token) => void run(async () => {
+        await signedIn(user, token)
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         if (section === 'ÄÆ¡n hÃ ng') setOrders(await api<Order[]>('/api/orders'))
       })} />}

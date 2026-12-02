@@ -30,7 +30,7 @@ function Form({ title, submit, children }: { title: string; submit: Submit; chil
   </form>
 }
 
-export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { config: Config; signedIn: (account: Account) => void; onAuthStart?: () => void; onAuthFailure?: () => void }) {
+export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { config: Config; signedIn: (account: Account, token?: number) => void; onAuthStart?: () => number; onAuthFailure?: (token?: number) => void }) {
   const [register, setRegister] = useState(false)
   return <div className="auth-card"><div className="auth-intro"><div className="auth-logo">D<span>●</span></div><h1>{register ? 'Tạo tài khoản Duet' : 'Đăng nhập Duet'}</h1><p>Một tài khoản để khám phá video và mua sắm tại các Kiot.</p></div>
     <div className="social-logins">
@@ -41,12 +41,12 @@ export function AuthForm({ config, signedIn, onAuthStart, onAuthFailure }: { con
             <div className="social-disabled" key={provider.name}><ProviderIcon name={provider.name}/>Tiếp tục với {provider.name}<small>Chưa cấu hình</small></div>)}
     </div><div className="auth-divider"><span>hoặc dùng email</span></div>
     <Form title={register ? 'Tạo tài khoản' : 'Đăng nhập'} submit={async (data) => {
-      onAuthStart?.()
+      const token = onAuthStart?.()
       try {
         const account = await api<Account>('/api/auth/' + (register ? 'register' : 'login'), Object.fromEntries(data), config)
-        signedIn(account)
+        signedIn(account, token)
       } catch (error) {
-        onAuthFailure?.()
+        onAuthFailure?.(token)
         throw error
       }
     }}>
