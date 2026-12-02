@@ -39,3 +39,5 @@ Commit and push this feature branch, then provide the exact SHA and PR URL if cr
 ## Direct video detail
 
 `GET /api/posts/{postId}` now resolves one UUID independently of feed pagination and returns the same post/counter DTO. Invalid UUIDs are rejected by request binding; missing/unavailable posts return a generic 404. The `/video/{postId}` client path loads this detail record directly (or shows the existing error/loading state) and does not scan the feed. Current data model exposes posts/media publicly; private/block visibility and media authorization are not implemented or claimed.
+
+OAuth return handling now preserves only a same-origin `/video/{UUID}` path in sessionStorage before an enabled provider redirect, restores it once after callback, and lets the normal detail fetch recheck the post. It does not persist tokens or accept arbitrary external return URLs. Runtime OAuth/provider and media authorization remain untested/configuration-dependent.

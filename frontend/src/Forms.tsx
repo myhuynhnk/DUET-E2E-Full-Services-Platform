@@ -37,7 +37,7 @@ export function AuthForm({ config, signedIn }: { config: Config; signedIn: (acco
       {[{ name: 'Zalo', enabled: config.zaloEnabled, href: '/api/auth/zalo/start', mark: 'Z' },
         { name: 'Google', enabled: config.googleEnabled, href: '/oauth2/authorization/google', mark: 'G' },
         { name: 'Facebook', enabled: config.facebookEnabled, href: '/oauth2/authorization/facebook', mark: 'f' }].map(provider =>
-          provider.enabled ? <a key={provider.name} href={provider.href}><ProviderIcon name={provider.name}/>Tiếp tục với {provider.name}</a> :
+        provider.enabled ? <a key={provider.name} href={provider.href} onClick={() => { const path = location.pathname; if (/^\/video\/[0-9a-f-]{36}$/i.test(path)) sessionStorage.setItem('duet-auth-return', path) }}><ProviderIcon name={provider.name}/>Tiếp tục với {provider.name}</a> :
             <div className="social-disabled" key={provider.name}><ProviderIcon name={provider.name}/>Tiếp tục với {provider.name}<small>Chưa cấu hình</small></div>)}
     </div><div className="auth-divider"><span>hoặc dùng email</span></div>
     <Form title={register ? 'Tạo tài khoản' : 'Đăng nhập'} submit={async (data) => {

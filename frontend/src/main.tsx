@@ -140,6 +140,9 @@ function App() {
 
   useEffect(() => {
     const authError = new URLSearchParams(location.search).has('auth_error')
+    const pendingReturn = sessionStorage.getItem('duet-auth-return')
+    sessionStorage.removeItem('duet-auth-return')
+    if (pendingReturn && /^\/video\/[0-9a-f-]{36}$/i.test(pendingReturn)) history.replaceState(null, '', pendingReturn)
     if (authError) history.replaceState(null, '', location.pathname)
     void run(async () => {
       try {
