@@ -204,9 +204,11 @@ function App() {
   async function run(action: () => Promise<void>, isCurrent: () => boolean = () => true) {
     setMessage('')
     setBusy(true)
+    let completed = true
     try { await action() }
-    catch (error) { if (isCurrent()) setMessage(error instanceof Error ? error.message : 'CÃ³ lá»—i xáº£y ra.') }
+    catch (error) { completed = false; if (isCurrent()) setMessage(error instanceof Error ? error.message : 'CÃ³ lá»—i xáº£y ra.') }
     finally { setBusy(false) }
+    return completed && isCurrent()
   }
 
   useEffect(() => {
@@ -370,7 +372,7 @@ function App() {
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chá»£' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
       {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity(); return authAttemptToken.current }} onAuthFailure={token => { if (token === authAttemptToken.current) { setSessionError('Đăng nhập không thành công; phiên vẫn bị khóa cho tới khi xác minh lại.'); return true } return false }} signedIn={async (user, token) => {
         let applied = false
-        await run(async () => {
+        const completed = await run(async () => {
           applied = await signedIn(user, token)
           if (!applied || token === undefined || token !== authAttemptToken.current) return
           sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
@@ -380,7 +382,7 @@ function App() {
             if (identity === identityGeneration.current && token === authAttemptToken.current) setOrders(nextOrders)
           }
         }, () => token !== undefined && token === authAttemptToken.current)
-        return applied
+        return applied && completed && token !== undefined && token === authAttemptToken.current
       }} />}
       {section === 'Video' && <>
         <div className="feed-top"><button onClick={() => go('Live')}>â—‰ LIVE</button><div><button disabled title="ChÆ°a há»— trá»£">Äang theo dÃµi</button><button className="selected">Äá» xuáº¥t</button></div><button onClick={() => go('Chá»£')}>âŒ•</button></div>{detailLoading && <p role="status">Đang mở video…</p>}{detailError && <p className="error" role="alert">{detailError}</p>}<div className="feed">{feed.items.map(post => {
