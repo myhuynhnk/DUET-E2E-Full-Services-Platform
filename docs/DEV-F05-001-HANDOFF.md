@@ -7,7 +7,7 @@ Status: developer implementation snapshot; CTO/Founder review and QA retest are 
 - Per-account like/unlike and bookmark/save, idempotent at the database primary key, returned with current counters.
 - Public comment read with exclusive `(created_at,id)` cursor and limit clamped to 1..50. Comment create requires an authenticated session, `X-Duet-Expected-Account-Id`, and UUID `Idempotency-Key`.
 - Comment insert is atomic on `(author_id,post_id,idempotency_key)`: `201` for a new row, `200` for the same versioned fingerprint after authorization recheck, `409` for a different payload.
-- Share copies `/{video}/{postId}`. Detail routing/fetching is not implemented: the current client only scrolls when that post is already in the loaded feed and remains a blocked route-dependent case.
+- Share copies `/{video}/{postId}`. `GET /api/posts/{postId}` and direct `/video/{postId}` loading are implemented independently of feed pagination; runtime route/error/cache verification remains pending.
 
 ## D2 normalization contract
 
@@ -24,11 +24,12 @@ The browser retains one idempotency key for an unchanged comment payload until t
 - `docker build --tag duet-f05-api backend`: PASS (Maven/JDK 21, no test sources present).
 - `docker build --tag duet-f05-web frontend`: PASS (`tsc --noEmit` and Vite production build).
 - `git diff --check`: PASS (line-ending warning only).
+- Current source/remote head: `23c060df47c0afbc7a9f338b903df30679566c43` (the previously reported `4ffc75c` is its parent).
 - No QA 18082/18083 environment, database, fixture, or incident data was accessed or changed.
 
 ## Handoff gates
 
-Commit and push this feature branch, then provide the exact SHA and PR URL if created. CTO review, Founder merge, DevOps SHA/build verification, and QA testing remain required. OAuth, route detail, retention/delete/moderation, private/block policy, and QA-only race instrumentation are outside this slice or unresolved.
+CTO review and Founder merge, DevOps SHA/build verification, and QA testing remain required. Direct detail is implemented but runtime route/reload/error/cache evidence is pending. OAuth provider runtime, retention/delete/moderation, private/block policy, media authorization, and QA-only race instrumentation remain untested or unresolved.
 
 ## CTO review reconciliation
 
