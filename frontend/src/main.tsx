@@ -68,7 +68,7 @@ function App() {
   async function signedIn(user: Account) {
     setIdentityReady(false)
     setAccount(user); setCart({}); setCartPrices({}); setInteractions({}); setComments({}); commentIntent.current = {}
-    try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); await refresh(); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
+    try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); await refresh(); if (/^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)) go('Video'); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
     finally { setIdentityReady(true) }
   }
 
