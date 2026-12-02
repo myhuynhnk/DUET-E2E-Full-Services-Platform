@@ -26,6 +26,11 @@ class FeedController {
         return feed.list(before, beforeId);
     }
 
+    @GetMapping("/{postId}")
+    FeedService.Post detail(@PathVariable UUID postId) {
+        return feed.detail(postId);
+    }
+
     @PostMapping
     Map<String, UUID> publish(@RequestParam @NotBlank @Size(max=500) String caption,
                               @RequestParam MultipartFile video,

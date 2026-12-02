@@ -35,3 +35,7 @@ Commit and push this feature branch, then provide the exact SHA and PR URL if cr
 - Comment reads are oldest-first with `ORDER BY (created_at,id) ASC`; `after/afterId` is exclusive and the response returns `nextAfter/nextAfterId`.
 - The browser stores retry intent with payload and original account id, clears it on identity changes/logout, and sends the expected-account precondition. A changed account cannot reuse the prior account's intent key.
 - v2-to-v1 compatibility was assessed by static review of the versioned schema/replay query only; no existing database, volume, QA environment, or fixture was modified. A stored v2 row cannot be replayed as v1 because version is compared with the fingerprint, so the safe decision is no in-place rewrite or migration. Existing v2 data would require an isolated, approved migration fixture before any policy change.
+
+## Direct video detail
+
+`GET /api/posts/{postId}` now resolves one UUID independently of feed pagination and returns the same post/counter DTO. Invalid UUIDs are rejected by request binding; missing/unavailable posts return a generic 404. The `/video/{postId}` client path loads this detail record directly (or shows the existing error/loading state) and does not scan the feed. Current data model exposes posts/media publicly; private/block visibility and media authorization are not implemented or claimed.

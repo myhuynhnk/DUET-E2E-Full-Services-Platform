@@ -41,6 +41,17 @@ class FeedService {
         return new Page(rows.subList(0, Math.min(12, rows.size())), rows.size() > 12);
     }
 
+    Post detail(UUID postId) {
+        var row = db.sql("""
+            SELECT p.id, p.caption, a.display_name AS author, p.video_key, p.product_id, p.created_at,
+                   (SELECT count(*) FROM post_likes l WHERE l.post_id=p.id) AS like_count,
+                   (SELECT count(*) FROM post_comments c WHERE c.post_id=p.id) AS comment_count
+            FROM posts p JOIN accounts a ON a.id=p.author_id
+            WHERE p.id=?
+            """).param(postId).query(Post.class).optional();
+        return row.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Video không tồn tại hoặc không khả dụng."));
+    }
+
     @Transactional(rollbackFor = IOException.class)
     UUID publish(UUID author, String caption, MultipartFile video, UUID product) throws IOException {
         if (product != null && db.sql("""

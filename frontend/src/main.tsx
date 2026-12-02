@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, ApiError, vnd, type Account, type CommentPage, type Config, type Feed, type InteractionState, type Method, type Order, type OrderDetail, type PostComment, type Product } from './api'
+import { api, ApiError, vnd, type Account, type CommentPage, type Config, type Feed, type InteractionState, type Method, type Order, type OrderDetail, type Post, type PostComment, type Product } from './api'
 import { AuthForm, CreatorForms } from './Forms'
 import { Icon } from './Icons'
 import './style.css'
@@ -70,12 +70,17 @@ function App() {
   }
 
   async function refresh() {
-    const [nextFeed, nextCatalog] = await Promise.all([api<Feed>('/api/posts'), api<Product[]>('/api/products')])
-    setFeed(nextFeed)
+    const directId = location.pathname.startsWith('/video/') ? location.pathname.slice('/video/'.length) : new URLSearchParams(location.search).get('video')
+    const [nextFeed, nextCatalog, directPost] = await Promise.all([
+      api<Feed>('/api/posts'),
+      api<Product[]>('/api/products'),
+      directId ? api<Post>('/api/posts/' + directId) : Promise.resolve<Post | undefined>(undefined),
+    ])
+    setFeed(directPost ? { items: [directPost], hasMore: false } : nextFeed)
     setCatalog(nextCatalog)
     setResults(null)
     if (account) {
-      const states = await Promise.all(nextFeed.items.map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
+      const states = await Promise.all((directPost ? [directPost] : nextFeed.items).map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
       setInteractions(Object.fromEntries(states))
     }
   }
