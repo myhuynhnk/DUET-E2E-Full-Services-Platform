@@ -71,8 +71,10 @@ function App() {
   accountRef.current = account
 
   useEffect(() => {
-    if (account?.id && commentIntentAccount.current !== undefined && commentIntentAccount.current !== account.id) commentIntent.current = {}
-    commentIntentAccount.current = account?.id
+    if (account?.id) {
+      if (commentIntentAccount.current !== undefined && commentIntentAccount.current !== account.id) commentIntent.current = {}
+      commentIntentAccount.current = account.id
+    }
   }, [account?.id])
 
   useEffect(() => { if (identityReady && !account) { localStorage.setItem('duet-guest-cart', JSON.stringify(cart)); localStorage.setItem('duet-guest-prices', JSON.stringify(cartPrices)) } }, [cart, cartPrices, account, identityReady])
@@ -98,7 +100,8 @@ function App() {
     refreshGeneration.current++
     setIdentityReady(false)
     setSessionError(''); setSessionVerified(false)
-    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({}); commentIntent.current = {}
+    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({})
+    if (commentIntentAccount.current !== undefined && commentIntentAccount.current !== user.id) commentIntent.current = {}
     setAccount(user); setCart({}); setCartPrices({})
     const directPath = /^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)
     try {
@@ -371,7 +374,7 @@ function App() {
         identityCheckInFlight.current = false
         const identity = ++identityGeneration.current
         refreshGeneration.current++
-        setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({}); commentIntent.current = {}
+        setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); setCommentCursors({}); commentIntent.current = {}; commentIntentAccount.current = undefined
         setIdentityReady(false); setSessionVerified(false)
         try {
         await api('/logout', {}, config)
