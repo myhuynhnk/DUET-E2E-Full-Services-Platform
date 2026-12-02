@@ -39,6 +39,7 @@ function App() {
   const [config, setConfig] = useState<Config>()
   const [account, setAccount] = useState<Account>()
   const [identityReady, setIdentityReady] = useState(false)
+  const [sessionVerified, setSessionVerified] = useState(true)
   const [feed, setFeed] = useState<Feed>({ items: [], hasMore: false })
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
@@ -137,7 +138,7 @@ function App() {
     const current = interactions[postId]
     const identity = identityGeneration.current
     const generation = refreshGeneration.current
-    if (identityCheckInFlight.current) { setMessage('Đang xác minh phiên đăng nhập, vui lòng thử lại.'); return }
+    if (identityCheckInFlight.current || !sessionVerified) { setMessage('Phiên đăng nhập chưa được xác minh, vui lòng thử lại.'); return }
     const enabled = kind === 'like' ? !current?.likedByMe : !current?.bookmarkedByMe
     const state = await api<InteractionState>('/api/posts/' + postId + '/' + kind, {}, config, enabled ? 'PUT' : 'DELETE', { 'X-Duet-Expected-Account-Id': account.id })
     if (identity === identityGeneration.current && generation === refreshGeneration.current) setInteractions(previous => ({ ...previous, [postId]: state }))
@@ -158,7 +159,7 @@ function App() {
     const key = previous?.accountId === account.id && previous.payload === body ? previous.key : crypto.randomUUID()
     const identity = identityGeneration.current
     const generation = refreshGeneration.current
-    if (identityCheckInFlight.current) { setMessage('Đang xác minh phiên đăng nhập, vui lòng thử lại.'); return }
+    if (identityCheckInFlight.current || !sessionVerified) { setMessage('Phiên đăng nhập chưa được xác minh, vui lòng thử lại.'); return }
     commentIntent.current[postId] = { key, payload: body, accountId: account.id }
     await api<PostComment>('/api/posts/' + postId + '/comments', { body }, config, 'POST', { 'X-Duet-Expected-Account-Id': account.id, 'Idempotency-Key': key })
     if (identity !== identityGeneration.current || generation !== refreshGeneration.current) return
@@ -225,26 +226,34 @@ function App() {
     async function verifySessionIdentity() {
       if (disposed || identityCheckInFlight.current) return
       const expectedId = account?.id
-      const identity = identityGeneration.current
+      const probeIdentity = invalidateIdentity()
       identityCheckInFlight.current = true
+      setSessionVerified(false)
+      setIdentityReady(false)
       try {
         const current = await api<Account>('/api/auth/me')
-        if (disposed || identity !== identityGeneration.current) return
+        if (disposed || probeIdentity !== identityGeneration.current) return
         if (current.id !== expectedId) {
-          invalidateIdentity()
           setAccount(current)
           setCart({}); setCartPrices({})
-          await refresh(false)
+        }
+        await refresh(false)
+        if (!disposed && probeIdentity === identityGeneration.current) {
+          setSessionVerified(true)
+          setIdentityReady(true)
         }
       } catch (error) {
-        if (disposed || identity !== identityGeneration.current) return
-        if (error instanceof ApiError && error.status === 401 && expectedId) {
-          invalidateIdentity()
+        if (disposed || probeIdentity !== identityGeneration.current) return
+        if (error instanceof ApiError && error.status === 401) {
           setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices())
-          await refresh(false)
+          try { await refresh(false) } catch { /* remain cleared */ }
+          setSessionVerified(true)
+          setIdentityReady(true)
+        } else {
+          setDetailError('Không thể xác minh phiên đăng nhập. Vui lòng thử lại.')
         }
       } finally {
-        identityCheckInFlight.current = false
+        if (probeIdentity === identityGeneration.current) identityCheckInFlight.current = false
       }
     }
     const onVisibility = () => { if (document.visibilityState === 'visible') void verifySessionIdentity() }
@@ -323,7 +332,7 @@ function App() {
     </header>
     <nav className="side-nav" aria-label="Äiá»u hÆ°á»›ng chÃ­nh">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={item === 'ÄÄƒng bÃ i' ? 'create-icon' : ''}>{item === 'Giá» hÃ ng' ? <Icon name="cart"/> : ['âŒ‚', 'â—‰', 'â–¦', 'ï¼‹', '', 'â˜·'][i]}</span><small>{['Trang chá»§', 'Live', 'Kiot', 'Táº¡o', 'Giá» hÃ ng', 'ÄÆ¡n hÃ ng'][i]}</small></button>)}<button onClick={() => go('ÄÄƒng bÃ i')}><span>â™™</span><small>{account ? 'TÃ i khoáº£n' : 'TÃ´i'}</small></button></nav>
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chá»£' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
-      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={invalidateIdentity} signedIn={user => void run(async () => {
+      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity(); void refresh(false).catch(() => undefined) }} signedIn={user => void run(async () => {
         await signedIn(user)
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         if (section === 'ÄÆ¡n hÃ ng') setOrders(await api<Order[]>('/api/orders'))
@@ -341,9 +350,11 @@ function App() {
         })}</div>
         {feed.hasMore && <button disabled={busy} onClick={() => void run(async () => {
           const last = feed.items.at(-1)!
+          const identity = identityGeneration.current
+          const generation = refreshGeneration.current
           const query = new URLSearchParams({ before: last.createdAt, beforeId: last.id })
           const next = await api<Feed>('/api/posts?' + query)
-          setFeed({ hasMore: next.hasMore, items: [...feed.items, ...next.items] })
+          if (identity === identityGeneration.current && generation === refreshGeneration.current) setFeed(previous => ({ hasMore: next.hasMore, items: [...previous.items, ...next.items] }))
         })}>Xem thÃªm</button>}
       </>}
       {section === 'Live' && <Suspense fallback={<p>Äang má»Ÿ trÃ¬nh phÃ¡tâ€¦</p>}><Live /></Suspense>}
