@@ -59,6 +59,7 @@ function App() {
   const [busy, setBusy] = useState(false)
   const requestId = useRef<string>(sessionStorage.getItem('duet-checkout-id') || crypto.randomUUID())
   const refreshGeneration = useRef(0)
+  const identityGeneration = useRef(0)
 
   useEffect(() => { if (identityReady && !account) { localStorage.setItem('duet-guest-cart', JSON.stringify(cart)); localStorage.setItem('duet-guest-prices', JSON.stringify(cartPrices)) } }, [cart, cartPrices, account, identityReady])
   function applyServerCart(items: CartItem[]) {
@@ -66,14 +67,18 @@ function App() {
     setCartPrices(Object.fromEntries(items.map(item => [item.productId,item.unitPrice])))
   }
   async function signedIn(user: Account) {
+    const identity = ++identityGeneration.current
+    refreshGeneration.current++
     setIdentityReady(false)
-    setAccount(user); setCart({}); setCartPrices({}); setInteractions({}); setComments({}); commentIntent.current = {}
-    try { const items = await api<CartItem[]>('/api/cart'); applyServerCart(items); await refresh(); if (/^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)) go('Video'); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
+    setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
+    setAccount(user); setCart({}); setCartPrices({})
+    try { const items = await api<CartItem[]>('/api/cart'); if (identity !== identityGeneration.current) return; applyServerCart(items); await refresh(false); if (identity === identityGeneration.current) go('Video'); setMessage('Giá» khÃ¡ch Ä‘Æ°á»£c giá»¯ riÃªng trÃªn trÃ¬nh duyá»‡t vÃ  khÃ´ng tá»± gá»™p vÃ o tÃ i khoáº£n.') }
     finally { setIdentityReady(true) }
   }
 
-  async function refresh() {
+  async function refresh(loadInteractions = true) {
     const generation = ++refreshGeneration.current
+    const identity = identityGeneration.current
     const directId = location.pathname.startsWith('/video/') ? location.pathname.slice('/video/'.length) : new URLSearchParams(location.search).get('video')
     setFeed({ items: [], hasMore: false }); setResults(null)
     setDetailError(''); setDetailLoading(Boolean(directId))
@@ -83,38 +88,41 @@ function App() {
         api<Product[]>('/api/products'),
         directId ? api<Post>('/api/posts/' + directId) : Promise.resolve<Post | undefined>(undefined),
       ])
-      if (generation !== refreshGeneration.current) return
+      if (generation !== refreshGeneration.current || identity !== identityGeneration.current) return
       setFeed(directPost ? { items: [directPost], hasMore: false } : nextFeed)
       setCatalog(nextCatalog)
-      if (account) {
+      if (loadInteractions && account) {
         const states = await Promise.all((directPost ? [directPost] : nextFeed.items).map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
-        if (generation === refreshGeneration.current) setInteractions(Object.fromEntries(states))
+        if (generation === refreshGeneration.current && identity === identityGeneration.current) setInteractions(Object.fromEntries(states))
       }
     } catch (error) {
-      if (generation === refreshGeneration.current && directId) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
+      if (generation === refreshGeneration.current && identity === identityGeneration.current && directId) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
       throw error
     } finally {
-      if (generation === refreshGeneration.current) setDetailLoading(false)
+      if (generation === refreshGeneration.current && identity === identityGeneration.current) setDetailLoading(false)
     }
   }
 
   async function loadInteractions(postId: string) {
     if (!account) return
+    const identity = identityGeneration.current
     const state = await api<InteractionState>('/api/posts/' + postId + '/interactions')
-    setInteractions(previous => ({ ...previous, [postId]: state }))
+    if (identity === identityGeneration.current) setInteractions(previous => ({ ...previous, [postId]: state }))
   }
 
   async function toggleInteraction(postId: string, kind: 'like' | 'bookmark') {
     if (!account) { setMessage('HÃ£y Ä‘Äƒng nháº­p Ä‘á»ƒ tÆ°Æ¡ng tÃ¡c vá»›i video.'); go('ÄÄƒng bÃ i'); return }
     const current = interactions[postId]
+    const identity = identityGeneration.current
     const enabled = kind === 'like' ? !current?.likedByMe : !current?.bookmarkedByMe
     const state = await api<InteractionState>('/api/posts/' + postId + '/' + kind, {}, config, enabled ? 'PUT' : 'DELETE', { 'X-Duet-Expected-Account-Id': account.id })
-    setInteractions(previous => ({ ...previous, [postId]: state }))
+    if (identity === identityGeneration.current) setInteractions(previous => ({ ...previous, [postId]: state }))
   }
 
   async function loadComments(postId: string) {
+    const identity = identityGeneration.current
     const page = await api<CommentPage>('/api/posts/' + postId + '/comments?limit=20')
-    setComments(previous => ({ ...previous, [postId]: page.items }))
+    if (identity === identityGeneration.current) setComments(previous => ({ ...previous, [postId]: page.items }))
   }
 
   async function submitComment(postId: string) {
@@ -123,8 +131,10 @@ function App() {
     if (!body) return
     const previous = commentIntent.current[postId]
     const key = previous?.accountId === account.id && previous.payload === body ? previous.key : crypto.randomUUID()
+    const identity = identityGeneration.current
     commentIntent.current[postId] = { key, payload: body, accountId: account.id }
     await api<PostComment>('/api/posts/' + postId + '/comments', { body }, config, 'POST', { 'X-Duet-Expected-Account-Id': account.id, 'Idempotency-Key': key })
+    if (identity !== identityGeneration.current) return
     delete commentIntent.current[postId]
     setCommentDraft(previous => ({ ...previous, [postId]: '' }))
     await loadComments(postId)
@@ -133,8 +143,10 @@ function App() {
 
   useEffect(() => {
     if (!account || !feed.items.length) return
+    const identity = identityGeneration.current
+    const generation = refreshGeneration.current
     void Promise.all(feed.items.map(async post => [post.id, await api<InteractionState>('/api/posts/' + post.id + '/interactions')] as const))
-      .then(states => setInteractions(Object.fromEntries(states)))
+      .then(states => { if (identity === identityGeneration.current && generation === refreshGeneration.current) setInteractions(Object.fromEntries(states)) })
       .catch(() => undefined)
   }, [account, feed.items])
 
@@ -162,7 +174,7 @@ function App() {
       setConfig(await api<Config>('/api/auth/config'))
       await Promise.all([
         refresh(),
-        api<Account>('/api/auth/me').then(async user => { const items = await api<CartItem[]>('/api/cart'); setAccount(user); applyServerCart(items); await refresh() }).catch(error => {
+        api<Account>('/api/auth/me').then(async user => { const items = await api<CartItem[]>('/api/cart'); setAccount(user); applyServerCart(items); await refresh(false) }).catch(error => {
           if (!(error instanceof ApiError && error.status === 401)) throw error
           setCart(guestCart()); setCartPrices(guestPrices())
         }).finally(() => setIdentityReady(true)),
@@ -226,12 +238,17 @@ function App() {
     <header className="topbar"><button className="brand" onClick={() => go('Video')}>DUET<span>â—</span></button><span className="tagline">Má»—i Kiot lÃ  má»™t showroom Â· Duet káº¿t ná»‘i</span><div className="top-actions"><button onClick={() => go('Live')}>â—‰ LIVE</button><button onClick={() => go('Giá» hÃ ng')} aria-label="Giá» hÃ ng"><Icon name="cart"/> {Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)}</button>
     {account ? <div className="actions"><span>{account.displayName}</span>
       <button disabled={busy} onClick={() => void run(async () => {
+        const identity = ++identityGeneration.current
+        refreshGeneration.current++
+        setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
         setIdentityReady(false)
         try {
         await api('/logout', {}, config)
-        refreshGeneration.current++; setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); setInteractions({}); setComments({}); commentIntent.current = {}; setFeed({ items: [], hasMore: false }); go('Video')
+        if (identity !== identityGeneration.current) return
+        setAccount(undefined); setCart(guestCart()); setCartPrices(guestPrices()); setOrders([]); setDetail(undefined); go('Video')
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         setConfig(await api<Config>('/api/auth/config'))
+        await refresh(false)
         } finally { setIdentityReady(true) }
       })}>ÄÄƒng xuáº¥t</button></div>
       : <button onClick={() => go('ÄÄƒng bÃ i')}>ÄÄƒng nháº­p</button>}</div>

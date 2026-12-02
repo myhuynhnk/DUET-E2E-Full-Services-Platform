@@ -46,3 +46,5 @@ OAuth return handling now preserves only a same-origin `/video/{UUID}` path in s
 ## Identity/detail lifecycle reconciliation
 
 Refresh clears the visible feed immediately, tracks a generation token, and ignores late responses from an older refresh. Direct detail has separate loading/error state. Signed-in/session restoration calls refresh again so `/video/{UUID}` is fetched under the current identity; logout invalidates the generation and clears visible post state. These guards are source-level only until QA runs browser identity-switch and stale-response cases.
+
+Latest identity guard follow-up: identity generation is invalidated before login/logout awaits, all refresh, interaction, comment and state responses check identity/generation, and logout refreshes the guest feed after clearing the account. Signed-in always returns to Video after direct video login. Browser runtime verification remains QA work.
