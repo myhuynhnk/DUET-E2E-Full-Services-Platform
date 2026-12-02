@@ -78,7 +78,7 @@ function App() {
     identityGeneration.current++
     refreshGeneration.current++
     setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
-    setDetailError(''); setDetailLoading(false); setSessionError('')
+    setDetailError(''); setDetailLoading(false); setSessionError(''); setSessionVerified(false)
     return identityGeneration.current
   }
   async function signedIn(user: Account) {
@@ -87,7 +87,7 @@ function App() {
     const identity = ++identityGeneration.current
     refreshGeneration.current++
     setIdentityReady(false)
-    setSessionError('')
+    setSessionError(''); setSessionVerified(false)
     setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
     setAccount(user); setCart({}); setCartPrices({})
     const directPath = /^\/video\/[0-9a-f-]{36}$/i.test(location.pathname)
@@ -96,6 +96,7 @@ function App() {
       if (identity !== identityGeneration.current) return
       applyServerCart(items)
       await refresh(false)
+      if (identity === identityGeneration.current) setSessionVerified(true)
       if (identity === identityGeneration.current) setMessage('Giỏ khách được giữ riêng trên trình duyệt và không tự gộp vào tài khoản.')
     } catch (error) {
       if (identity === identityGeneration.current && directPath) setDetailError(error instanceof Error ? error.message : 'Không thể mở video.')
@@ -342,7 +343,7 @@ function App() {
         const identity = ++identityGeneration.current
         refreshGeneration.current++
         setFeed({ items: [], hasMore: false }); setInteractions({}); setComments({}); commentIntent.current = {}
-        setIdentityReady(false)
+        setIdentityReady(false); setSessionVerified(false)
         try {
         await api('/logout', {}, config)
         if (identity !== identityGeneration.current) return
@@ -350,13 +351,14 @@ function App() {
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         setConfig(await api<Config>('/api/auth/config'))
         await refresh(false)
+        if (identity === identityGeneration.current) setSessionVerified(true)
         } finally { if (identity === identityGeneration.current) setIdentityReady(true) }
       })}>ÄÄƒng xuáº¥t</button></div>
       : <button onClick={() => go('ÄÄƒng bÃ i')}>ÄÄƒng nháº­p</button>}</div>
     </header>
     <nav className="side-nav" aria-label="Äiá»u hÆ°á»›ng chÃ­nh">{navigation.map((item, i) => <button className={item === section ? 'active' : ''} key={item} onClick={() => void run(() => enter(item))}><span className={item === 'ÄÄƒng bÃ i' ? 'create-icon' : ''}>{item === 'Giá» hÃ ng' ? <Icon name="cart"/> : ['âŒ‚', 'â—‰', 'â–¦', 'ï¼‹', '', 'â˜·'][i]}</span><small>{['Trang chá»§', 'Live', 'Kiot', 'Táº¡o', 'Giá» hÃ ng', 'ÄÆ¡n hÃ ng'][i]}</small></button>)}<button onClick={() => go('ÄÄƒng bÃ i')}><span>â™™</span><small>{account ? 'TÃ i khoáº£n' : 'TÃ´i'}</small></button></nav>
     <main className={section === 'Video' ? 'home-main' : 'page-main'}>{section !== 'Video' && section !== 'Chá»£' && <h1>{section}</h1>}{message && <p className="error" role="alert">{message}</p>}
-      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { invalidateIdentity(); void refresh(false).catch(() => undefined) }} signedIn={user => void run(async () => {
+      {protectedSection && !account && config && <AuthForm config={config} onAuthStart={() => { const identity = invalidateIdentity(); void refresh(false).then(() => { if (identity === identityGeneration.current) setSessionVerified(true) }).catch(() => undefined) }} signedIn={user => void run(async () => {
         await signedIn(user)
         sessionStorage.removeItem('duet-checkout-id'); sessionStorage.removeItem('duet-checkout-attempted'); requestId.current = crypto.randomUUID()
         if (section === 'ÄÆ¡n hÃ ng') setOrders(await api<Order[]>('/api/orders'))
