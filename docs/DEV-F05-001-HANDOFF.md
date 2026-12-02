@@ -1,4 +1,4 @@
-﻿# DUET-F05-001 developer handoff
+# DUET-F05-001 developer handoff
 
 Status: developer implementation snapshot; CTO/Founder review and QA retest are pending. This document is not a QA pass.
 
@@ -11,7 +11,7 @@ Status: developer implementation snapshot; CTO/Founder review and QA retest are 
 
 ## D2 normalization contract
 
-The service decodes JSON through Jackson, rejects unpaired Java surrogate code units, converts CRLF/CR to LF, rejects C0/C1 controls except TAB/LF, trims only U+0020/TAB/LF (NBSP is retained), counts Unicode code points 1..500, and performs no NFC/NFKC. Fingerprint version is `v2` and includes the version plus normalized UTF-8 body. The frontend does not apply UTF-16 `maxLength`; the backend remains authoritative.
+The service decodes JSON through Jackson, rejects unpaired Java surrogate code units, converts CRLF/CR to LF, rejects C0/C1 controls except TAB/LF, trims only U+0020/TAB/LF (NBSP is retained), counts Unicode code points 1..500, and performs no NFC/NFKC. Fingerprint version is `v1` and includes the version plus normalized UTF-8 body. The frontend does not apply UTF-16 `maxLength`; the backend remains authoritative.
 
 Vectors reviewed against the implementation: `"  a\t\r\n" -> "a"`; NBSP is retained; 500 emoji code points are accepted; 501 are rejected; lone high/low surrogate is rejected; CRLF becomes LF; C0/C1 other than TAB/LF is rejected. Runtime API vector execution requires an isolated seeded environment and was not run against QA.
 

@@ -74,7 +74,7 @@ class PostInteractionService {
     CommentResult comment(UUID postId, UUID account, String raw, UUID key) {
         ensurePost(postId);
         var body = normalize(raw);
-        var version = "v2";
+        var version = "v1";
         var fingerprint = fingerprint(version, body);
         var id = UUID.randomUUID();
         var inserted = db.sql("""
