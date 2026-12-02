@@ -1,6 +1,6 @@
 # DUET-F05-001 developer handoff
 
-Status: developer implementation snapshot; CTO/Founder review and QA retest are pending. This document is not a QA pass.
+Status: developer implementation snapshot at remote SHA `22256f060972c0bf8c4f216553f8d888df1407ba`; CTO limited static review passed only for retry-intent/account binding and comment cursor findings. Founder review/merge and QA retest are pending. This document is not a QA pass.
 
 ## Implemented slice
 
@@ -17,24 +17,26 @@ Vectors reviewed against the implementation: `"  a\t\r\n" -> "a"`; NBSP is retai
 
 ## Retry and identity assumptions
 
-The browser retains one idempotency key for an unchanged comment payload until the request succeeds; a changed payload gets a new key. A retry must use the same authenticated session and expected-account header. Post-commit response-loss/overlap barriers are QA-only instrumentation and are not included here; those variants remain BLOCKED.
+The browser retains one idempotency key in memory for an unchanged comment payload until the request succeeds; a changed payload gets a new key. A retry must use the same authenticated session and expected-account header. Pending intent does not survive reload or another tab. Post-commit response-loss/overlap barriers are QA-only instrumentation and are not included here; those variants remain BLOCKED.
 
 ## Verification
 
-- `docker build --tag duet-f05-api backend`: PASS (Maven/JDK 21, no test sources present).
-- `docker build --tag duet-f05-web frontend`: PASS (`tsc --noEmit` and Vite production build).
+- `npm run build` in `frontend`: PASS (`tsc --noEmit` and Vite production build).
 - `git diff --check`: PASS (line-ending warning only).
-- Current source/remote head: `23c060df47c0afbc7a9f338b903df30679566c43` (the previously reported `4ffc75c` is its parent).
+- `docker build --file backend/Dockerfile --tag duet-api-f05-22256f0 backend`: PASS via `maven:3.9.11-eclipse-temurin-21`; Maven reported `BUILD SUCCESS` with no test sources. Resulting image digest: `sha256:e47ed12f4ddabc38e4471ff491304a25fb662acf0758664b9a4de9882a6505c6`.
+- Build provenance: host Java 17/Maven 3.9.16 was not used for backend compilation; Docker Maven/JDK 21 performed the backend build. The Docker command only built an image and did not start/restart services or run migrations.
+- Current source/remote head: `22256f060972c0bf8c4f216553f8d888df1407ba` (`feature/DUET-F05-001`).
 - No QA 18082/18083 environment, database, fixture, or incident data was accessed or changed.
 
 ## Handoff gates
 
-CTO review and Founder merge, DevOps SHA/build verification, and QA testing remain required. Direct detail is implemented but runtime route/reload/error/cache evidence is pending. OAuth provider runtime, retention/delete/moderation, private/block policy, media authorization, and QA-only race instrumentation remain untested or unresolved.
+CTO review beyond the limited retry-intent/account and cursor findings, Founder merge, DevOps SHA/build verification, and QA testing remain required. Runtime route/reload/error/cache evidence is pending. Runtime/QA is NOT TESTED; timeout/overlap hooks remain BLOCKED. OAuth provider runtime, retention/delete/moderation, private/block policy, and media authorization remain untested or unresolved.
 
-## CTO review reconciliation
+## CTO review reconciliation (limited static PASS)
 
 - Comment reads are oldest-first with `ORDER BY (created_at,id) ASC`; `after/afterId` is exclusive and the response returns `nextAfter/nextAfterId`.
 - The browser stores retry intent with payload and original account id, clears it on identity changes/logout, and sends the expected-account precondition. A changed account cannot reuse the prior account's intent key.
+- The CTO static review passed the retry-intent/account and cursor findings only; it did not constitute runtime QA or Founder acceptance. The pending key remains memory-only and is not guaranteed across reloads/tabs.
 - v2-to-v1 compatibility was assessed by static review of the versioned schema/replay query only; no existing database, volume, QA environment, or fixture was modified. A stored v2 row cannot be replayed as v1 because version is compared with the fingerprint, so the safe decision is no in-place rewrite or migration. Existing v2 data would require an isolated, approved migration fixture before any policy change.
 
 ## Direct video detail
