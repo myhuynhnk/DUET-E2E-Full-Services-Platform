@@ -6,6 +6,7 @@ import { Icon } from './Icons'
 import './style.css'
 
 const Live = lazy(() => import('./Live').then(module => ({ default: module.Live })))
+const LiveHostSpike = lazy(() => import('./LiveHostSpike').then(module => ({ default: module.LiveHostSpike })))
 
 const navigation = ['Video', 'Live', 'Chợ', 'Đăng bài', 'Giỏ hàng', 'Đơn hàng'] as const
 type Section = typeof navigation[number]
@@ -186,7 +187,7 @@ function App() {
           setFeed({ hasMore: next.hasMore, items: [...feed.items, ...next.items] })
         })}>Xem thêm</button>}
       </>}
-      {section === 'Live' && <Suspense fallback={<p>Đang mở trình phát…</p>}><Live /></Suspense>}
+      {section === 'Live' && <Suspense fallback={<p>Đang mở trình phát…</p>}>{new URLSearchParams(location.search).get('live-spike') === 'host' && account && config ? <LiveHostSpike account={account} config={config} /> : <Live />}</Suspense>}
       {section === 'Chợ' && <><div className="market-title"><h1>Kiot Duet</h1><button onClick={() => go('Đăng bài')}>Mở Kiot →</button></div><button className="market-banner" onClick={() => go('Đăng bài')}>▦ <span>Khám phá Kiot, kết nối người bán và sản phẩm</span> <b>›</b></button>
       <form className="market-search" onSubmit={event => { event.preventDefault(); void run(async () => {
         setResults(await api<Product[]>('/api/products?' + new URLSearchParams({ q: search.trim() })))

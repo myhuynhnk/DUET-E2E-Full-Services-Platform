@@ -25,6 +25,13 @@ app:
   demo-payments: ${DEMO_PAYMENTS:false}
   order-hold-seconds: ${ORDER_HOLD_SECONDS:900}
   order-expiry-scan-ms: ${ORDER_EXPIRY_SCAN_MS:30000}
+  live:
+    gateway-enabled: ${LIVE_GATEWAY_ENABLED:false}
+    upstream: ${LIVE_UPSTREAM:http://stream:8889}
+    upstream-auth-mode: ${LIVE_UPSTREAM_AUTH_MODE:none}
+    auth-hook-secret: ${LIVE_AUTH_HOOK_SECRET:}
+    session-ttl-seconds: ${LIVE_SESSION_TTL_SECONDS:300}
+    expiry-scan-ms: ${LIVE_EXPIRY_SCAN_MS:30000}
 ---
 spring:
   config:

@@ -22,6 +22,7 @@ class SecurityConfiguration {
     SecurityFilterChain filterChain(HttpSecurity http, IdentityService identities,
                                     ObjectProvider<ClientRegistrationRepository> clients) throws Exception {
         http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+        http.csrf(csrf -> csrf.ignoringRequestMatchers("/api/live/internal/**"));
         http.logout(logout -> logout.logoutSuccessHandler(
             (request, response, authentication) -> response.setStatus(204)));
         if (clients.getIfAvailable() != null) {
