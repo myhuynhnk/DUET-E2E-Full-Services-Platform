@@ -15,6 +15,7 @@ class LiveController {
 
     @PostMapping("/sessions") ResponseEntity<LiveSessionService.View> create(@RequestHeader("Idempotency-Key") UUID requestId, HttpServletRequest request) { return ResponseEntity.status(201).header("Cache-Control", "no-store").body(sessions.create(AccountSession.require(request), requestId)); }
     @GetMapping("/sessions/{id}") LiveSessionService.View view(@PathVariable UUID id, HttpServletRequest request) { AccountSession.require(request); return sessions.view(id); }
+    @GetMapping("/sessions/by-request/{requestId}") LiveSessionService.View byRequest(@PathVariable UUID requestId, HttpServletRequest request) { return sessions.byRequest(AccountSession.require(request), requestId); }
 
     @PostMapping(value="/sessions/{id}/whip", consumes="application/sdp", produces="application/sdp")
     ResponseEntity<String> whip(@PathVariable UUID id, @RequestBody String offer, HttpServletRequest request) {

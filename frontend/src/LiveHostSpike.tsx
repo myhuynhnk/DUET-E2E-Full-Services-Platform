@@ -20,7 +20,7 @@ export function LiveHostSpike({ account, config }: Props) {
   const peer = useRef<RTCPeerConnection | undefined>(undefined)
   const session = useRef<LiveSession | undefined>(undefined)
   const syntheticLocation = useRef<string | undefined>(undefined)
-  const createRequestId = useRef<string>(crypto.randomUUID())
+  const createRequestId = useRef<string>(sessionStorage.getItem('duet-live-create-id') || crypto.randomUUID())
   const startInFlight = useRef(false)
   const endInFlight = useRef(false)
   const heartbeatTimer = useRef<number | undefined>(undefined)
@@ -101,6 +101,7 @@ export function LiveHostSpike({ account, config }: Props) {
         if (disposed.current) { active.getTracks().forEach(track => track.stop()); return }
       }
       createAttempted = true
+      sessionStorage.setItem('duet-live-create-id', createRequestId.current)
       const sessionResponse = await request('/api/live/sessions', 'POST', {}, undefined, { 'Idempotency-Key': createRequestId.current })
       if (disposed.current) { active.getTracks().forEach(track => track.stop()); return }
       const created = await sessionResponse.json() as LiveSession
@@ -160,6 +161,7 @@ export function LiveHostSpike({ account, config }: Props) {
       session.current = undefined
       syntheticLocation.current = undefined
       createRequestId.current = crypto.randomUUID()
+      sessionStorage.removeItem('duet-live-create-id')
       setUnknownSession(false)
       setStatus('Host session ended after GET confirmed ENDED.')
     }
