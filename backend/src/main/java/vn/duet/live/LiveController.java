@@ -35,4 +35,5 @@ class LiveController {
     }
 
     @PostMapping("/sessions/{id}/end") LiveSessionService.View end(@PathVariable UUID id, HttpServletRequest request) { return sessions.end(id, AccountSession.require(request)); }
+    @PostMapping("/sessions/{id}/heartbeat") ResponseEntity<Void> heartbeat(@PathVariable UUID id, HttpServletRequest request) { sessions.heartbeat(id, AccountSession.require(request)); return ResponseEntity.noContent().build(); }
 }

@@ -23,6 +23,7 @@ export function LiveHostSpike({ account, config }: Props) {
   const createRequestId = useRef<string>(crypto.randomUUID())
   const startInFlight = useRef(false)
   const endInFlight = useRef(false)
+  const heartbeatTimer = useRef<number | undefined>(undefined)
   const disposed = useRef(false)
   const [status, setStatus] = useState('Camera/microphone is off.')
   const [error, setError] = useState('')
@@ -35,6 +36,8 @@ export function LiveHostSpike({ account, config }: Props) {
     stream.current = undefined
     peer.current?.close()
     peer.current = undefined
+    if (heartbeatTimer.current !== undefined) window.clearInterval(heartbeatTimer.current)
+    heartbeatTimer.current = undefined
     if (video.current) video.current.srcObject = null
   }
 
@@ -124,6 +127,7 @@ export function LiveHostSpike({ account, config }: Props) {
       syntheticLocation.current = sessionPath(location, created.sessionId, true)
       await connection.setRemoteDescription({ type: 'answer', sdp: answer })
       if (disposed.current) { active.getTracks().forEach(track => track.stop()); return }
+      heartbeatTimer.current = window.setInterval(() => { if (session.current) void request('/api/live/sessions/' + session.current.sessionId + '/heartbeat', 'POST', {}).catch(() => undefined) }, 30000)
       setStatus('WHIP setup requested; WebRTC negotiated codec: NOT VERIFIED.')
     } catch (cause) {
       if (disposed.current) { next?.getTracks().forEach(track => track.stop()); return }

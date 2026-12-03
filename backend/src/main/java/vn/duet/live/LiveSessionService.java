@@ -24,7 +24,7 @@ class LiveSessionService {
         final UUID owner; final String mediaPath; final String credential; volatile String location; volatile String handle;
         Runtime(UUID owner, String mediaPath, String credential) { this.owner = owner; this.mediaPath = mediaPath; this.credential = credential; }
     }
-    private record Row(UUID owner, String mediaPath, String state, OffsetDateTime expiresAt) {}
+    private record Row(UUID owner, String mediaPath, String state, OffsetDateTime expiresAt, OffsetDateTime leaseExpiresAt, String whipLocation) {}
     private final JdbcClient db;
     private final LiveGateway gateway;
     private final SecureRandom random = new SecureRandom();
@@ -42,8 +42,9 @@ class LiveSessionService {
         var id = UUID.randomUUID();
         var mediaPath = "duet-" + token(12);
         var credential = token(32);
-        db.sql("INSERT INTO live_sessions(id,owner_id,request_id,media_path,credential_hash,state,expires_at) VALUES (?,?,?,?,?,?,?)")
-            .params(id, owner, requestId, mediaPath, hash(credential), "CREATED", OffsetDateTime.now().plusSeconds(ttlSeconds)).update();
+        var expires = OffsetDateTime.now().plusSeconds(ttlSeconds);
+        db.sql("INSERT INTO live_sessions(id,owner_id,request_id,media_path,credential_hash,state,expires_at,lease_expires_at) VALUES (?,?,?,?,?,?,?,?)")
+            .params(id, owner, requestId, mediaPath, hash(credential), "CREATED", expires, expires).update();
         runtime.put(id, new Runtime(owner, mediaPath, credential));
         return view(id);
     }
@@ -59,10 +60,11 @@ class LiveSessionService {
         if (!(row.state.equals("CREATED") || row.state.equals("CONNECTING"))) throw new ResponseStatusException(HttpStatus.CONFLICT, "LIVE session khong san sang publish.");
         var current = runtime.get(id);
         if (current == null) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "LIVE credential runtime khong con.");
-        db.sql("UPDATE live_sessions SET state='CONNECTING',updated_at=now() WHERE id=?").param(id).update();
+        if (db.sql("UPDATE live_sessions SET state='CONNECTING',updated_at=now() WHERE id=? AND state IN ('CREATED','CONNECTING') AND lease_expires_at>now()").param(id).update() != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "LIVE session state changed.");
         try {
             var negotiated = gateway.publish(id, current.mediaPath, current.credential, offer);
             current.location = negotiated.location();
+            db.sql("UPDATE live_sessions SET whip_location=?,updated_at=now() WHERE id=? AND state='CONNECTING'").params(negotiated.location(), id).update();
             return negotiated;
         } catch (RuntimeException error) {
             db.sql("UPDATE live_sessions SET state='FAILED',updated_at=now() WHERE id=?").param(id).update();
@@ -79,9 +81,12 @@ class LiveSessionService {
         if (row.state.equals("ENDED")) return view(id);
         db.sql("UPDATE live_sessions SET state='ENDING',updated_at=now() WHERE id=? AND state NOT IN ('ENDED','EXPIRED')").param(id).update();
         var current = runtime.get(id);
-        if (current != null && current.location != null && gateway.delete(id, current.location)) markEnded(id);
+        var location = current != null && current.location != null ? current.location : row.whipLocation;
+        if (location != null && gateway.delete(id, location)) markEnded(id);
         return view(id);
     }
+
+    void heartbeat(UUID id, UUID owner) { ownerRow(id, owner); if (db.sql("UPDATE live_sessions SET lease_expires_at=LEAST(expires_at,now()+interval '60 seconds'),last_heartbeat_at=now(),updated_at=now() WHERE id=? AND state IN ('CREATED','CONNECTING','LIVE')").param(id).update() != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "LIVE session khong con active."); }
 
     void patch(UUID id, UUID owner, String fragment) { ownerRow(id, owner); var current = runtime.get(id); if (current == null || current.location == null || !gateway.patch(id, current.location, fragment)) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "ICE PATCH chua thanh cong."); }
     void delete(UUID id, UUID owner) { ownerRow(id, owner); var current = runtime.get(id); if (current != null && current.location != null && gateway.delete(id, current.location)) markEnded(id); }
@@ -90,13 +95,13 @@ class LiveSessionService {
         return runtime.values().stream().anyMatch(current -> current.mediaPath.equals(path) && sameSecret(token, current.credential) && active(current));
     }
 
-    private void markEnded(UUID id) { db.sql("UPDATE live_sessions SET state='ENDED',updated_at=now() WHERE id=?").param(id).update(); runtime.remove(id); }
+    private void markEnded(UUID id) { db.sql("UPDATE live_sessions SET state='ENDED',ended_at=now(),updated_at=now() WHERE id=? AND state='ENDING'").param(id).update(); runtime.remove(id); }
     private boolean active(Runtime current) { var row = db.sql("SELECT state,expires_at FROM live_sessions WHERE owner_id=? AND media_path=?").params(current.owner,current.mediaPath).query((rs,n) -> new Object[]{rs.getString("state"),rs.getObject("expires_at",OffsetDateTime.class)}).optional().orElse(null); return row != null && (row[0].equals("CREATED") || row[0].equals("CONNECTING") || row[0].equals("LIVE")) && ((OffsetDateTime)row[1]).isAfter(OffsetDateTime.now()); }
 
     @Scheduled(fixedDelayString = "${app.live.expiry-scan-ms:30000}")
-    void expireDue() { db.sql("SELECT id FROM live_sessions WHERE expires_at<=now() AND state IN ('CREATED','CONNECTING','LIVE','ENDING')").query(UUID.class).list().forEach(id -> { var current=runtime.get(id); if (current != null && current.location != null && gateway.delete(id,current.location)) markEnded(id); else db.sql("UPDATE live_sessions SET state='ENDING',updated_at=now() WHERE id=?").param(id).update(); }); }
+    void expireDue() { db.sql("SELECT id FROM live_sessions WHERE (expires_at<=now() OR lease_expires_at<=now()) AND state IN ('CREATED','CONNECTING','LIVE','ENDING')").query(UUID.class).list().forEach(id -> { var current=runtime.get(id); var location=current == null ? row(id).whipLocation : current.location; if (location != null && gateway.delete(id,location)) { db.sql("UPDATE live_sessions SET state='ENDING',termination_attempts=termination_attempts+1,updated_at=now() WHERE id=? AND state IN ('CREATED','CONNECTING','LIVE','ENDING')").param(id).update(); markEnded(id); } else db.sql("UPDATE live_sessions SET state='ENDING',termination_attempts=termination_attempts+1,updated_at=now() WHERE id=? AND state IN ('CREATED','CONNECTING','LIVE','ENDING')").param(id).update(); }); }
 
-    private Row row(UUID id) { return db.sql("SELECT owner_id,media_path,state,expires_at FROM live_sessions WHERE id=?").param(id).query((rs,n) -> new Row(rs.getObject("owner_id",UUID.class),rs.getString("media_path"),rs.getString("state"),rs.getObject("expires_at",OffsetDateTime.class))).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "LIVE session khong ton tai.")); }
+    private Row row(UUID id) { return db.sql("SELECT owner_id,media_path,state,expires_at,lease_expires_at,whip_location FROM live_sessions WHERE id=?").param(id).query((rs,n) -> new Row(rs.getObject("owner_id",UUID.class),rs.getString("media_path"),rs.getString("state"),rs.getObject("expires_at",OffsetDateTime.class),rs.getObject("lease_expires_at",OffsetDateTime.class),rs.getString("whip_location"))).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "LIVE session khong ton tai.")); }
     private Row ownerRow(UUID id, UUID owner) { var row=row(id); if (!row.owner.equals(owner)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Khong co quyen voi LIVE session."); return row; }
     private String token(int bytes) { var data=new byte[bytes]; random.nextBytes(data); return Base64.getUrlEncoder().withoutPadding().encodeToString(data); }
     private String hash(String value) { try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8))); } catch (Exception error) { throw new IllegalStateException(error); } }
