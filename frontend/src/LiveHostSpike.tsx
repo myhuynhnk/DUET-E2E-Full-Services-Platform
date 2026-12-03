@@ -20,6 +20,7 @@ export function LiveHostSpike({ account, config }: Props) {
   const peer = useRef<RTCPeerConnection | undefined>(undefined)
   const session = useRef<LiveSession | undefined>(undefined)
   const syntheticLocation = useRef<string | undefined>(undefined)
+  const createRequestId = useRef<string>(crypto.randomUUID())
   const startInFlight = useRef(false)
   const endInFlight = useRef(false)
   const disposed = useRef(false)
@@ -37,8 +38,9 @@ export function LiveHostSpike({ account, config }: Props) {
     if (video.current) video.current.srcObject = null
   }
 
-  async function request(path: string, method: string, body?: object | string, contentType?: string) {
+  async function request(path: string, method: string, body?: object | string, contentType?: string, extraHeaders: Record<string, string> = {}) {
     const headers = new Headers({ [config.csrfHeader]: config.csrfToken })
+    Object.entries(extraHeaders).forEach(([key, value]) => headers.set(key, value))
     if (contentType) headers.set('Content-Type', contentType)
     else if (body !== undefined) headers.set('Content-Type', 'application/json')
     const response = await fetch(path, { method, headers, redirect: 'error', body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) })
@@ -78,7 +80,7 @@ export function LiveHostSpike({ account, config }: Props) {
   }
 
   async function startCapture() {
-    if (startInFlight.current || endInFlight.current || unknownSession) return
+    if (startInFlight.current || endInFlight.current) return
     startInFlight.current = true
     setStarting(true)
     setError('')
@@ -96,13 +98,14 @@ export function LiveHostSpike({ account, config }: Props) {
         if (disposed.current) { active.getTracks().forEach(track => track.stop()); return }
       }
       createAttempted = true
-      const sessionResponse = await request('/api/live/sessions', 'POST', {})
+      const sessionResponse = await request('/api/live/sessions', 'POST', {}, undefined, { 'Idempotency-Key': createRequestId.current })
       if (disposed.current) { active.getTracks().forEach(track => track.stop()); return }
       const created = await sessionResponse.json() as LiveSession
       if (disposed.current) { active.getTracks().forEach(track => track.stop()); return }
       if (!created.sessionId || !created.whipEndpoint) throw new Error('LIVE session response is incomplete.')
       sessionPath(created.whipEndpoint, created.sessionId, false)
       session.current = created
+      setUnknownSession(false)
       const connection = new RTCPeerConnection()
       peer.current = connection
       active.getTracks().forEach(track => connection.addTrack(track, active))
@@ -152,6 +155,7 @@ export function LiveHostSpike({ account, config }: Props) {
     } else {
       session.current = undefined
       syntheticLocation.current = undefined
+      createRequestId.current = crypto.randomUUID()
       setUnknownSession(false)
       setStatus('Host session ended after GET confirmed ENDED.')
     }
@@ -171,6 +175,6 @@ export function LiveHostSpike({ account, config }: Props) {
     <p role="status">{status}</p>
     <small>WebRTC negotiated codec: NOT VERIFIED.</small>
     {error && <p className="error" role="alert">{error}</p>}
-    {unknownSession ? <button disabled>Session outcome UNKNOWN; operator reconciliation required</button> : !stream.current && !session.current ? <button disabled={starting || ending} onClick={() => void startCapture()}>{starting ? 'Starting…' : 'Start camera/microphone'}</button> : <button disabled={starting || ending} onClick={() => void endSession()}>{ending ? 'Ending…' : 'End host session / retry cleanup'}</button>}
+    {unknownSession ? <button disabled={starting || ending} onClick={() => void startCapture()}>{starting ? 'Reconciling…' : 'Retry session reconciliation'}</button> : !stream.current && !session.current ? <button disabled={starting || ending} onClick={() => void startCapture()}>{starting ? 'Starting…' : 'Start camera/microphone'}</button> : <button disabled={starting || ending} onClick={() => void endSession()}>{ending ? 'Ending…' : 'End host session / retry cleanup'}</button>}
   </section>
 }

@@ -36,12 +36,14 @@ class LiveSessionService {
     }
 
     @Transactional
-    View create(UUID owner) {
+    View create(UUID owner, UUID requestId) {
+        var existing = db.sql("SELECT id FROM live_sessions WHERE owner_id=? AND request_id=?").params(owner, requestId).query(UUID.class).optional();
+        if (existing.isPresent()) return view(existing.get());
         var id = UUID.randomUUID();
         var mediaPath = "duet-" + token(12);
         var credential = token(32);
-        db.sql("INSERT INTO live_sessions(id,owner_id,media_path,credential_hash,state,expires_at) VALUES (?,?,?,?,?,?)")
-            .params(id, owner, mediaPath, hash(credential), "CREATED", OffsetDateTime.now().plusSeconds(ttlSeconds)).update();
+        db.sql("INSERT INTO live_sessions(id,owner_id,request_id,media_path,credential_hash,state,expires_at) VALUES (?,?,?,?,?,?,?)")
+            .params(id, owner, requestId, mediaPath, hash(credential), "CREATED", OffsetDateTime.now().plusSeconds(ttlSeconds)).update();
         runtime.put(id, new Runtime(owner, mediaPath, credential));
         return view(id);
     }

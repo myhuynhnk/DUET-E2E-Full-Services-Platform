@@ -13,7 +13,7 @@ class LiveController {
     private final LiveSessionService sessions;
     LiveController(LiveSessionService sessions) { this.sessions = sessions; }
 
-    @PostMapping("/sessions") ResponseEntity<LiveSessionService.View> create(HttpServletRequest request) { return ResponseEntity.status(201).header("Cache-Control", "no-store").body(sessions.create(AccountSession.require(request))); }
+    @PostMapping("/sessions") ResponseEntity<LiveSessionService.View> create(@RequestHeader("Idempotency-Key") UUID requestId, HttpServletRequest request) { return ResponseEntity.status(201).header("Cache-Control", "no-store").body(sessions.create(AccountSession.require(request), requestId)); }
     @GetMapping("/sessions/{id}") LiveSessionService.View view(@PathVariable UUID id, HttpServletRequest request) { AccountSession.require(request); return sessions.view(id); }
 
     @PostMapping(value="/sessions/{id}/whip", consumes="application/sdp", produces="application/sdp")
