@@ -1,6 +1,7 @@
 package vn.duet.live;
 
 import java.util.UUID;
+import java.net.URI;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,12 @@ class MediaMtxGateway implements LiveGateway {
     }
 
     private void auth(HttpHeaders headers, String credential) { headers.setBearerAuth(credential); }
+    private String upstreamLocation(String value) {
+        var base = URI.create(upstream);
+        var parsed = URI.create(value.startsWith("/") ? upstream + value : value);
+        if (!base.getScheme().equalsIgnoreCase(parsed.getScheme()) || !base.getHost().equalsIgnoreCase(parsed.getHost()) || base.getPort() != parsed.getPort() || parsed.getQuery() != null || parsed.getFragment() != null || !parsed.getPath().contains("/whip/")) throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "WHIP Location khong hop le.");
+        return parsed.toString();
+    }
 
     @Override public Negotiated publish(UUID sessionId, String mediaPath, String credential, String offer) {
         requireEnabled();
@@ -42,11 +49,11 @@ class MediaMtxGateway implements LiveGateway {
 
     @Override public boolean delete(UUID sessionId, String location) {
         requireEnabled();
-        try { client.delete().uri(location.startsWith("http") ? location : upstream + location).retrieve().toBodilessEntity(); return true; } catch (Exception error) { return false; }
+        try { client.delete().uri(upstreamLocation(location)).retrieve().toBodilessEntity(); return true; } catch (Exception error) { return false; }
     }
 
     @Override public boolean patch(UUID sessionId, String location, String fragment) {
         requireEnabled();
-        try { client.patch().uri(location.startsWith("http") ? location : upstream + location).contentType(MediaType.parseMediaType("application/trickle-ice-sdpfrag")).body(fragment).retrieve().toBodilessEntity(); return true; } catch (Exception error) { return false; }
+        try { client.patch().uri(upstreamLocation(location)).contentType(MediaType.parseMediaType("application/trickle-ice-sdpfrag")).body(fragment).retrieve().toBodilessEntity(); return true; } catch (Exception error) { return false; }
     }
 }
